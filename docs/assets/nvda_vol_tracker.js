@@ -22,7 +22,9 @@
   var SVG = "http://www.w3.org/2000/svg";
   var MINUS = "−";
   var MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-  var IV_C = "var(--accent,#2F5D8A)", RV_C = "var(--warn,#B4541A)", ATM_C = "var(--muted,#4E5868)", uid = 0;
+  // series colors: categorical slots 1 (blue) and 2 (orange), validated for colorblind separation and contrast on
+  // the white panel; the at-the-money line is a neutral reference, dashed and drawn on top
+  var IV_C = "#2a78d6", RV_C = "#eb6834", ATM_C = "#6b7280", uid = 0;
 
   var CSS = [
     ".vt-w{font-family:var(--font,system-ui,-apple-system,sans-serif);color:var(--text,#1C2430);min-width:0}",
@@ -161,11 +163,11 @@
       } else flush();
     });
     flush();
-    if (band) s.appendChild(svg("path", {d: band}, "fill:" + IV_C + ";opacity:.13;stroke:none"));
-    s.appendChild(svg("path", {d: rvp}, "fill:none;stroke:" + RV_C + ";stroke-width:1.6;stroke-linejoin:round"));
-    s.appendChild(svg("path", {d: pp}, "fill:none;stroke:" + IV_C + ";stroke-width:1.8;stroke-linejoin:round"));
+    if (band) s.appendChild(svg("path", {d: band}, "fill:" + IV_C + ";opacity:.16;stroke:none"));
+    s.appendChild(svg("path", {d: rvp}, "fill:none;stroke:" + RV_C + ";stroke-width:2;stroke-linejoin:round"));
+    s.appendChild(svg("path", {d: pp}, "fill:none;stroke:" + IV_C + ";stroke-width:2.2;stroke-linejoin:round"));
     // drawn last and dashed: it runs a few points under the sold-put line and would otherwise be hidden by it
-    s.appendChild(svg("path", {d: ap}, "fill:none;stroke:" + ATM_C + ";stroke-width:1.3;stroke-dasharray:4 3;" +
+    s.appendChild(svg("path", {d: ap}, "fill:none;stroke:" + ATM_C + ";stroke-width:1.5;stroke-dasharray:5 3;" +
                                        "stroke-linejoin:round"));
     var cross = svg("line", {x1: 0, x2: 0, y1: m.t, y2: m.t + ph}, "stroke:var(--faint,#5F6878);stroke-width:1;display:none");
     s.appendChild(cross);
@@ -294,8 +296,8 @@
     function path(k) {
       return cum.map(function (c, j) { return (j ? "L" : "M") + X(j).toFixed(1) + "," + Y(c[k]).toFixed(1); }).join("");
     }
-    s.appendChild(svg("path", {d: path("u")}, "fill:none;stroke:" + RV_C + ";stroke-width:1.6;stroke-linejoin:round"));
-    s.appendChild(svg("path", {d: path("h")}, "fill:none;stroke:" + IV_C + ";stroke-width:1.8;stroke-linejoin:round"));
+    s.appendChild(svg("path", {d: path("u")}, "fill:none;stroke:" + RV_C + ";stroke-width:2;stroke-linejoin:round"));
+    s.appendChild(svg("path", {d: path("h")}, "fill:none;stroke:" + IV_C + ";stroke-width:2.2;stroke-linejoin:round"));
     var cross = svg("line", {x1: 0, x2: 0, y1: m.t, y2: m.t + ph}, "stroke:var(--faint,#5F6878);stroke-width:1;display:none");
     s.appendChild(cross);
     var wrap = el("div", "vt-chart"), tip = el("div", "vt-tip");
