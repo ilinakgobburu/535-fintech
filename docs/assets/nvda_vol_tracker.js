@@ -22,7 +22,7 @@
   var SVG = "http://www.w3.org/2000/svg";
   var MINUS = "−";
   var MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-  var IV_C = "var(--accent,#2F5D8A)", RV_C = "var(--warn,#B4541A)", ATM_C = "var(--faint,#5F6878)", uid = 0;
+  var IV_C = "var(--accent,#2F5D8A)", RV_C = "var(--warn,#B4541A)", ATM_C = "var(--muted,#4E5868)", uid = 0;
 
   var CSS = [
     ".vt-w{font-family:var(--font,system-ui,-apple-system,sans-serif);color:var(--text,#1C2430);min-width:0}",
@@ -160,9 +160,11 @@
     });
     flush();
     if (band) s.appendChild(svg("path", {d: band}, "fill:" + IV_C + ";opacity:.13;stroke:none"));
-    s.appendChild(svg("path", {d: ap}, "fill:none;stroke:" + ATM_C + ";stroke-width:1;opacity:.7;stroke-linejoin:round"));
     s.appendChild(svg("path", {d: rvp}, "fill:none;stroke:" + RV_C + ";stroke-width:1.6;stroke-linejoin:round"));
     s.appendChild(svg("path", {d: pp}, "fill:none;stroke:" + IV_C + ";stroke-width:1.8;stroke-linejoin:round"));
+    // drawn last and dashed: it runs a few points under the sold-put line and would otherwise be hidden by it
+    s.appendChild(svg("path", {d: ap}, "fill:none;stroke:" + ATM_C + ";stroke-width:1.3;stroke-dasharray:4 3;" +
+                                       "stroke-linejoin:round"));
     var cross = svg("line", {x1: 0, x2: 0, y1: m.t, y2: m.t + ph}, "stroke:var(--faint,#5F6878);stroke-width:1;display:none");
     s.appendChild(cross);
     var wrap = el("div", "vt-chart"), tip = el("div", "vt-tip");
@@ -213,7 +215,9 @@
      [IV_C, "vt-band", "Sold-put implied above realized"]].forEach(function (x) {
       var sp = el("span"), sw = el("i", x[1] || null);
       sw.style.background = x[0];
-      if (x[0] === ATM_C) { sw.style.height = "1px"; sw.style.opacity = ".7"; }
+      if (x[0] === ATM_C) {
+        sw.style.background = "none"; sw.style.height = "0"; sw.style.borderTop = "2px dashed " + ATM_C;
+      }
       sp.appendChild(sw); sp.appendChild(document.createTextNode(x[2])); lg.appendChild(sp);
     });
     out.appendChild(lg);
