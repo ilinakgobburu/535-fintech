@@ -1,14 +1,16 @@
 /*
- * The thesis tracker on the trend-condor page: NVDA's weekly at-the-money implied volatility against its 21-day
- * realized volatility. No libraries; plain ES5 plus fetch and Promise (Safari 15+).
+ * The thesis tracker on the trend-condor page: the implied volatility of NVDA's weekly sold put (the put with a 20%
+ * chance of finishing in the money, iv_put20) against its 21-day realized volatility, with the at-the-money implied
+ * volatility as a thin gray line (config/tc_put_skew.yaml). No libraries; plain ES5 plus fetch and Promise (Safari 15+).
  *
  * Every element with data-nvda-tracker holds a baked fallback. This script fetches data/nvda_vol_tracker.json
  * (written each weeknight by .github/workflows/nvda-vol-tracker.yml) relative to the page and never from the browser's
  * cache, checks it, and only then replaces the element's content with the latest readings, the wrong-if (1) status
  * and a line chart. If the fetch fails or the file is malformed, the baked content stays and one muted line says so.
  *
- * Implied is converted to a trading-day basis first (toTradingDays). Wrong if (1): implied below the 21-day realized for data-run (default 40) sessions in a row, counted back from the
- * latest session that has both lines.
+ * Both implied volatilities are converted to a trading-day basis first (toTradingDays). Wrong if (1): the skew (sold-put
+ * implied less at-the-money implied) at or below zero for data-run (default 40) sessions in a row, counted back from
+ * the latest session with all three values.
  *
  *   <div data-nvda-tracker="nvda" data-run="40"> ...baked... </div>
  *   <script src="assets/nvda_vol_tracker.js" defer></script>
@@ -20,7 +22,7 @@
   var SVG = "http://www.w3.org/2000/svg";
   var MINUS = "−";
   var MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-  var IV_C = "var(--accent,#2F5D8A)", RV_C = "var(--warn,#B4541A)", uid = 0;
+  var IV_C = "var(--accent,#2F5D8A)", RV_C = "var(--warn,#B4541A)", ATM_C = "var(--faint,#5F6878)", uid = 0;
 
   var CSS = [
     ".vt-w{font-family:var(--font,system-ui,-apple-system,sans-serif);color:var(--text,#1C2430);min-width:0}",
@@ -77,18 +79,19 @@
     d.rows.forEach(function (r) {
       if (typeof r.date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(r.date) || r.date <= prev) throw new Error("dates");
       prev = r.date;
-      ["iv", "rv21"].forEach(function (k) {
+      ["iv", "rv21", "iv_put20"].forEach(function (k) {
         if (r[k] != null && (!num(r[k]) || r[k] <= 0 || r[k] >= 5)) throw new Error(k + " on " + r.date);
       });
-      if (num(r.iv) && num(r.rv21)) n++;
+      if (complete(r)) n++;
     });
-    if (n < 2) throw new Error("fewer than two full rows");
+    if (n < 2) throw new Error("fewer than two rows with the sold put, at-the-money and realized");
   }
+  function complete(r) { return num(r.iv_put20) && num(r.iv) && num(r.rv21); }
 
-  // how many of the latest sessions with both lines, in a row, have implied below realized
-  function belowRun(full) {
+  // how many of the latest complete sessions, in a row, have the skew at or below zero
+  function flatRun(full) {
     var n = 0, i;
-    for (i = full.length - 1; i >= 0 && full[i].iv < full[i].rv21; i--) n++;
+    for (i = full.length - 1; i >= 0 && full[i].iv_put20 - full[i].iv <= 0; i--) n++;
     return n;
   }
 
@@ -104,7 +107,9 @@
     var W = Math.max(300, box.clientWidth || 640), narrow = W < 520;
     var H = narrow ? 250 : 300, m = {l: narrow ? 38 : 46, r: 10, t: 10, b: 28};
     var pw = W - m.l - m.r, ph = H - m.t - m.b, n = rows.length, hi = 0, i;
-    rows.forEach(function (r) { hi = Math.max(hi, num(r.iv) ? r.iv : 0, num(r.rv21) ? r.rv21 : 0); });
+    rows.forEach(function (r) {
+      hi = Math.max(hi, num(r.iv) ? r.iv : 0, num(r.rv21) ? r.rv21 : 0, num(r.iv_put20) ? r.iv_put20 : 0);
+    });
     var step = hi > 1.2 ? 0.4 : 0.2, top = Math.ceil(hi / step) * step;
     var X = function (j) { return m.l + (n === 1 ? 0 : j * pw / (n - 1)); };
     var Y = function (v) { return m.t + ph - v / top * ph; };
@@ -114,8 +119,9 @@
     var t = svg("title", {id: id + "t"}); t.textContent = title; s.appendChild(t);
     var last = rows[n - 1];
     var dsc = svg("desc", {id: id + "d"});
-    dsc.textContent = "Daily, " + rows[0].date + " to " + last.date + ". Latest: implied " +
-      (num(last.iv) ? pct(last.iv) : "n/a") + ", realized " + (num(last.rv21) ? pct(last.rv21) : "n/a") + ".";
+    dsc.textContent = "Daily, " + rows[0].date + " to " + last.date + ", trading-day basis. Latest: sold-put implied " +
+      (num(last.iv_put20) ? pct(last.iv_put20) : "n/a") + ", at-the-money implied " + (num(last.iv) ? pct(last.iv) : "n/a") +
+      ", realized " + (num(last.rv21) ? pct(last.rv21) : "n/a") + ".";
     s.appendChild(dsc);
     for (var v = 0; v <= top + 1e-9; v += step) {                                 // gridlines and y labels
       s.appendChild(svg("line", {x1: m.l, x2: W - m.r, y1: Y(v), y2: Y(v)}, "stroke:var(--line-soft,#EBEEF2)"));
@@ -135,24 +141,28 @@
       }
       lastQ = key;
     });
-    var band = "", runA = [], runB = [];                                          // shaded where implied > realized
+    var band = "", runA = [], runB = [];                                 // shaded where the sold put's > realized
     function flush() {
       if (runA.length > 1) band += "M" + runA.join("L") + "L" + runB.reverse().join("L") + "Z";
       runA = []; runB = [];
     }
-    var ivp = "", rvp = "", pi = false, pr = false;
+    var pp = "", ap = "", rvp = "", ok = {p: false, a: false, r: false};
+    function seg(path, key, v, x) {
+      if (!num(v)) { ok[key] = false; return path; }
+      path += (ok[key] ? "L" : "M") + x + "," + Y(v).toFixed(1); ok[key] = true; return path;
+    }
     rows.forEach(function (r, j) {
       var x = X(j).toFixed(1);
-      if (num(r.iv)) { ivp += (pi ? "L" : "M") + x + "," + Y(r.iv).toFixed(1); pi = true; } else pi = false;
-      if (num(r.rv21)) { rvp += (pr ? "L" : "M") + x + "," + Y(r.rv21).toFixed(1); pr = true; } else pr = false;
-      if (num(r.iv) && num(r.rv21) && r.iv > r.rv21) {
-        runA.push(x + "," + Y(r.iv).toFixed(1)); runB.push(x + "," + Y(r.rv21).toFixed(1));
+      pp = seg(pp, "p", r.iv_put20, x); ap = seg(ap, "a", r.iv, x); rvp = seg(rvp, "r", r.rv21, x);
+      if (num(r.iv_put20) && num(r.rv21) && r.iv_put20 > r.rv21) {
+        runA.push(x + "," + Y(r.iv_put20).toFixed(1)); runB.push(x + "," + Y(r.rv21).toFixed(1));
       } else flush();
     });
     flush();
     if (band) s.appendChild(svg("path", {d: band}, "fill:" + IV_C + ";opacity:.13;stroke:none"));
+    s.appendChild(svg("path", {d: ap}, "fill:none;stroke:" + ATM_C + ";stroke-width:1;opacity:.7;stroke-linejoin:round"));
     s.appendChild(svg("path", {d: rvp}, "fill:none;stroke:" + RV_C + ";stroke-width:1.6;stroke-linejoin:round"));
-    s.appendChild(svg("path", {d: ivp}, "fill:none;stroke:" + IV_C + ";stroke-width:1.8;stroke-linejoin:round"));
+    s.appendChild(svg("path", {d: pp}, "fill:none;stroke:" + IV_C + ";stroke-width:1.8;stroke-linejoin:round"));
     var cross = svg("line", {x1: 0, x2: 0, y1: m.t, y2: m.t + ph}, "stroke:var(--faint,#5F6878);stroke-width:1;display:none");
     s.appendChild(cross);
     var wrap = el("div", "vt-chart"), tip = el("div", "vt-tip");
@@ -163,9 +173,10 @@
       cross.setAttribute("x1", X(j)); cross.setAttribute("x2", X(j)); cross.style.display = "";
       tip.innerHTML = "";
       tip.appendChild(el("b", null, longDate(r.date)));
-      tip.appendChild(el("div", null, "Implied " + (num(r.iv) ? pct(r.iv) : "n/a")));
+      tip.appendChild(el("div", null, "Sold-put implied " + (num(r.iv_put20) ? pct(r.iv_put20) : "n/a")));
+      tip.appendChild(el("div", null, "At-the-money implied " + (num(r.iv) ? pct(r.iv) : "n/a")));
       tip.appendChild(el("div", null, "Realized 21-day " + (num(r.rv21) ? pct(r.rv21) : "n/a")));
-      if (num(r.iv) && num(r.rv21)) tip.appendChild(el("div", null, "Gap " + pts(r.iv - r.rv21)));
+      if (num(r.iv_put20) && num(r.iv)) tip.appendChild(el("div", null, "Skew " + pts(r.iv_put20 - r.iv)));
       tip.style.display = "block";
       var px = X(j) * rect.width / W, tw = tip.offsetWidth;
       tip.style.left = Math.max(0, Math.min(rect.width - tw, px + 12 > rect.width - tw ? px - tw - 12 : px + 12)) + "px";
@@ -182,34 +193,35 @@
 
   function render(node, data) {
     var rows = data.rows, line = Math.max(1, parseInt(node.getAttribute("data-run"), 10) || 40);
-    var full = rows.filter(function (r) { return num(r.iv) && num(r.rv21); });
-    var last = full[full.length - 1], run = belowRun(full);
+    var full = rows.filter(complete);
+    var last = full[full.length - 1], run = flatRun(full);
     var out = el("div", "vt-w");
     var st = el("div", "vt-stats");
-    st.appendChild(stat("Implied", pct(last.iv), "weekly at-the-money, trading-day basis"));
+    st.appendChild(stat("Sold-put implied", pct(last.iv_put20), "20% put, trading-day basis"));
     st.appendChild(stat("Realized", pct(last.rv21), "last 21 sessions"));
-    st.appendChild(stat("Gap", pts(last.iv - last.rv21), "implied less realized"));
-    st.appendChild(stat("Sessions in a row with implied below realized", String(run), "the line is " + line));
+    st.appendChild(stat("Skew", pts(last.iv_put20 - last.iv), "sold put less at-the-money"));
+    st.appendChild(stat("Sessions in a row with skew at or below 0", String(run), "the line is " + line));
     out.appendChild(st);
     var bad = run >= line;
     out.appendChild(el("p", "vt-status " + (bad ? "vt-bad" : "vt-ok"),
       "Wrong if (1): " + (bad ? "triggered \u2014 " : "not triggered \u2014 ") +
-      (run ? "implied has been below realized for " + run + " session" + (run === 1 ? "" : "s") + " in a row"
-           : "implied is not below realized at the latest close") +
+      (run ? "the skew has been at or below zero for " + run + " session" + (run === 1 ? "" : "s") + " in a row"
+           : "the skew is above zero at the latest close") +
       "; the line is " + line + ". As of the " + longDate(data.as_of || last.date) + " close."));
-    var lg = el("div", "vt-legend"), a = el("span"), b = el("span"), c = el("span"), i1 = el("i"), i2 = el("i"),
-        i3 = el("i", "vt-band");
-    i1.style.background = IV_C; i2.style.background = RV_C; i3.style.background = IV_C;
-    a.appendChild(i1); a.appendChild(document.createTextNode("Implied (weekly at-the-money)"));
-    b.appendChild(i2); b.appendChild(document.createTextNode("Realized (21-day)"));
-    c.appendChild(i3); c.appendChild(document.createTextNode("Implied above realized"));
-    lg.appendChild(a); lg.appendChild(b); lg.appendChild(c);
+    var lg = el("div", "vt-legend");
+    [[IV_C, "", "Sold-put implied (20% put)"], [ATM_C, "", "At-the-money implied"], [RV_C, "", "Realized (21-day)"],
+     [IV_C, "vt-band", "Sold-put implied above realized"]].forEach(function (x) {
+      var sp = el("span"), sw = el("i", x[1] || null);
+      sw.style.background = x[0];
+      if (x[0] === ATM_C) { sw.style.height = "1px"; sw.style.opacity = ".7"; }
+      sp.appendChild(sw); sp.appendChild(document.createTextNode(x[2])); lg.appendChild(sp);
+    });
     out.appendChild(lg);
     var holder = el("div");
     out.appendChild(holder);
     node.innerHTML = "";
     node.appendChild(out);
-    var title = "NVDA implied and realized volatility, daily";
+    var title = "NVDA sold-put implied, at-the-money implied and realized volatility, daily";
     function draw() { holder.innerHTML = ""; holder.appendChild(chart(holder, rows, title)); }
     draw();
     var w = holder.clientWidth, timer;
@@ -220,7 +232,8 @@
   }
 
   // LSEG quotes implied volatility on calendar days (T = days / 365); the realized line is on trading sessions (252 a
-  // year). Implied is put on the trading-day basis before anything is compared: iv x sqrt((D / 365) / (h / 252)), D
+  // year). Both implied volatilities (iv, iv_put20: same expiry) go on the trading-day basis before anything is
+  // compared: iv x sqrt((D / 365) / (h / 252)), D
   // the calendar days to the row's expiry, h the sessions after the row through the expiry (the file's own dates,
   // then weekdays less NYSE holidays past its last row).
   var HOLIDAYS = {"2026-12-25": 1, "2027-01-01": 1, "2027-01-18": 1, "2027-02-15": 1, "2027-03-26": 1, "2027-05-31": 1,
@@ -235,10 +248,13 @@
       if (wd > 0 && wd < 6 && !HOLIDAYS[s]) { dates.push(s); k++; }
     }
     rows.forEach(function (r) {
-      if (!num(r.iv) || typeof r.expiry !== "string") return;
+      if (!(num(r.iv) || num(r.iv_put20)) || typeof r.expiry !== "string") return;
       var D = Math.round((Date.parse(r.expiry + "T00:00:00Z") - Date.parse(r.date + "T00:00:00Z")) / DAY), h = 0;
       for (var i = 0; i < dates.length; i++) if (dates[i] > r.date && dates[i] <= r.expiry) h++;
-      if (D > 0 && h > 0) { r.iv_calendar = r.iv; r.iv = r.iv * Math.sqrt((D / 365) / (h / 252)); }
+      if (!(D > 0 && h > 0)) return;
+      var f = Math.sqrt((D / 365) / (h / 252));
+      if (num(r.iv)) { r.iv_calendar = r.iv; r.iv = r.iv * f; }
+      if (num(r.iv_put20)) { r.iv_put20_calendar = r.iv_put20; r.iv_put20 = r.iv_put20 * f; }
     });
   }
 

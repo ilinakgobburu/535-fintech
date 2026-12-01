@@ -69,6 +69,10 @@ DEFINITION = {
                "first weekly expiry at least 4 calendar days after the session, the listed strike nearest the close",
     "realized": "the sample standard deviation of NVDA's last 21 daily log returns (unadjusted closes), times "
                 "sqrt(252)",
+    "sold_put": "iv_put20: LSEG's IMP_VOLT of the same expiry's put at put_strike, the listed strike nearest K* = S x "
+                "exp(-0.8416 x iv x sqrt(T) - iv^2 x T / 2), T = calendar days to the expiry / 365: the put with "
+                "N(-d2) = 0.20 at the at-the-money iv (config/tc_put_skew.yaml)",
+    "basis": "implied values are LSEG's, on its calendar-day basis; the page puts them on trading days",
     "units": "decimals: 0.45 is 45% a year",
     "source": "LSEG, pulled each weeknight by .github/workflows/nvda-vol-tracker.yml",
 }
@@ -197,7 +201,7 @@ def row_for(d: dt.date, px: pd.Series, opts: Options, group: list[dt.date]) -> d
     close = float(hist.iloc[-1])
     e = VT.expiry_for(d)
     row = {"date": d.isoformat(), "close": round(close, 4), "rv21": None, "expiry": e.isoformat(), "strike": None,
-           "iv_call": None, "iv_put": None, "iv": None}
+           "iv_call": None, "iv_put": None, "iv": None, "put_strike": None, "iv_put20": None}
     rv = VT.rv21(list(hist.to_numpy(float)))
     row["rv21"] = None if rv is None else round(rv, 6)
     for k in VT.strike_candidates(close):
@@ -214,8 +218,47 @@ def row_for(d: dt.date, px: pd.Series, opts: Options, group: list[dt.date]) -> d
                    iv_put=None if ivp is None else round(ivp, 6), iv=round(iv, 6))
         if side:
             row["one_side"] = side
-        return row
+        return put20(row, opts, group)
     return row
+
+
+def put20(row: dict, opts: Options, group: list[dt.date]) -> dict:
+    """The row with its sold-put level (config/tc_put_skew.yaml): the listed put nearest K*, placed from the row's own
+    at-the-money iv and close on LSEG's calendar basis; put_strike and iv_put20 null when no candidate is served."""
+    d, e = dt.date.fromisoformat(row["date"]), dt.date.fromisoformat(row["expiry"])
+    row = dict(row, put_strike=None, iv_put20=None)
+    if row.get("iv") is None:
+        return row
+    kstar = VT.put20_target(row["close"], row["iv"], (e - d).days)
+    for k in VT.strike_candidates(kstar):
+        s = opts.iv(e, k, "P", group[0], group[-1])
+        if s is None or d not in s.index:
+            continue
+        return dict(row, put_strike=k, iv_put20=round(float(s[d]), 6))
+    return row
+
+
+def add_put(p: Pull, rows: list[dict], today: dt.date) -> tuple[list, str]:
+    """A one-off fill of the sold-put fields on rows recorded before they existed (rows without the put_strike key),
+    each put RIC asked once for the sessions that read it; a stop keeps what is done (the rest keep no key)."""
+    todo = [i for i, r in enumerate(rows) if "put_strike" not in r]
+    groups: dict[str, list[int]] = {}
+    for i in todo:
+        groups.setdefault(rows[i]["expiry"], []).append(i)
+    opts, out, done, note = Options(p, today), [dict(r) for r in rows], 0, ""
+    try:
+        for e in sorted(groups):
+            idx = groups[e]
+            dates = [dt.date.fromisoformat(rows[i]["date"]) for i in idx]
+            for i in idx:
+                out[i] = put20(rows[i], opts, dates)
+                done += 1
+    except Stop as exc:
+        note = f"; stopped: {exc}"
+    bad = VT.check_rows(out)
+    if bad:
+        sys.exit(f"the rows with the put fields are malformed ({'; '.join(bad[:3])}): nothing written.")
+    return out, f"sold-put fields on {done} of {len(todo)} rows in {p.attempts} requests{note}"
 
 
 def read_rows(path: Path) -> list[dict]:
@@ -281,6 +324,8 @@ def main(argv=None) -> int:
     ap.add_argument("--out", type=Path, default=OUT)
     ap.add_argument("--start", type=dt.date.fromisoformat, default=VT.START, help="the first session (an empty file)")
     ap.add_argument("--end", type=dt.date.fromisoformat, default=None, help="the last session to fill")
+    ap.add_argument("--add-put", action="store_true",
+                    help="a one-off: add the sold-put fields to the file's rows that have none (no new sessions)")
     a = ap.parse_args(argv)
     now = now_ny()
     why = window_problem(now)
@@ -291,7 +336,10 @@ def main(argv=None) -> int:
     from lseg_login import open_session
     session = open_session(take_over=False)
     try:
-        out, what = fill(Pull(a.max_attempts), rows, now.date(), now, start=a.start, end=a.end)
+        if a.add_put:
+            out, what = add_put(Pull(a.max_attempts), rows, now.date())
+        else:
+            out, what = fill(Pull(a.max_attempts), rows, now.date(), now, start=a.start, end=a.end)
     finally:
         session.close()
     print(what)
@@ -299,7 +347,7 @@ def main(argv=None) -> int:
         for r in out[len(rows):][-5:]:
             print(json.dumps(r))
         return 0
-    if len(out) > len(rows):
+    if len(out) > len(rows) or out != rows:
         write(a.out, out)
         print(f"wrote {a.out.relative_to(ROOT) if a.out.is_relative_to(ROOT) else a.out}: {len(out)} sessions, "
               f"through {out[-1]['date']}")

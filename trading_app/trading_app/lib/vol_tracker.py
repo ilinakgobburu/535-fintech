@@ -9,7 +9,11 @@ Per session D:
             when that Friday is an NYSE holiday (FRIDAY_HOLIDAYS);
   strike    the listed strike nearest D's close (candidates on the $2.50 grid, nearest first);
   implied   the mean of that expiry and strike's call and put implied volatilities at D's close (one side alone when
-            only one is served).
+            only one is served);
+  sold put  (config/tc_put_skew.yaml, registered 2026-12-01) the same expiry's put at the strike K* where N(-d2) = 0.20
+            under the at-the-money implied volatility on LSEG's calendar basis (T = D / 365, r = 0, no dividend):
+            K* = S x exp(-0.8416 x iv x sqrt(T) - iv^2 x T / 2), the listed strike nearest K* (ties to the lower);
+            its implied volatility is iv_put20. Both stay on LSEG's calendar basis in the file.
 """
 
 from __future__ import annotations
@@ -22,6 +26,7 @@ MIN_DAYS = 4            # calendar days from D to the expiry it reads: Monday ->
 WINDOW = 21             # daily log returns in realized volatility
 YEAR = 252              # sessions a year, to annualize
 START = dt.date(2024, 7, 1)   # the first session tracked: after NVDA's 10-for-1 split (June 10, 2024)
+Z20 = 0.8416212335729143   # N^-1(0.80): the sold put's N(-d2) = 0.20
 GRID = 2.5             # NVDA's weekly strikes near the money are $2.50 apart ($5 multiples among them)
 
 # NYSE holidays that fall on a Friday, 2024-2027: the weekly expiry moves to the Thursday before.
@@ -72,6 +77,14 @@ def strike_candidates(close: float, n: int = 4) -> list[float]:
     return sorted(out, key=lambda k: (abs(k - close), k))[:n]
 
 
+def put20_target(close: float, iv: float, days: int) -> float:
+    """K*: the put strike with N(-d2) = 0.20 at implied volatility `iv` (calendar basis), `days` calendar days out."""
+    if not (close > 0 and iv > 0 and days > 0):
+        raise ValueError("close, iv and days must be positive")
+    t = days / 365.0
+    return close * math.exp(-Z20 * iv * math.sqrt(t) - iv * iv * t / 2)
+
+
 def implied(iv_call: float | None, iv_put: float | None) -> tuple[float | None, str | None]:
     """The tracker's implied volatility from the two sides, and which side it came from alone (None when both)."""
     ok = lambda x: x is not None and math.isfinite(x) and x > 0
@@ -115,10 +128,16 @@ def check_rows(rows: Sequence[dict]) -> list[str]:
         if prev is not None and d <= prev:
             bad.append(f"{d} is not after {prev}")
         prev = d
-        for k in ("rv21", "iv", "iv_call", "iv_put"):
+        for k in ("rv21", "iv", "iv_call", "iv_put", "iv_put20"):
             v = r.get(k)
             if v is not None and not (0.0 < v < 5.0):
                 bad.append(f"{d}: {k} {v} is not a decimal volatility")
         if r.get("iv") is not None and dt.date.fromisoformat(r["expiry"]) < d + dt.timedelta(days=MIN_DAYS):
             bad.append(f"{d}: expiry {r['expiry']} is too close")
+        if r.get("iv_put20") is not None:
+            k = r.get("put_strike")
+            if not (isinstance(k, (int, float)) and 0 < k < r["close"] + GRID):
+                bad.append(f"{d}: put_strike {k!r} is not a strike at or below the money")
+            if r.get("iv") is None:
+                bad.append(f"{d}: iv_put20 without the at-the-money iv it is placed from")
     return bad

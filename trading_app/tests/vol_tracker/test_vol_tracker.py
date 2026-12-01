@@ -261,3 +261,73 @@ def test_the_file_shape(tmp_path, days):
     out.write_text(json.dumps({"rows": [dict(rows[0], iv=51.0)]}))
     with pytest.raises(SystemExit):
         O.read_rows(out)
+
+
+# ------------------------------------------------------------------ the sold put (config/tc_put_skew.yaml)
+def _ncdf(x):
+    return 0.5 * (1 + math.erf(x / math.sqrt(2)))
+
+
+@pytest.mark.parametrize("close, iv, days", [(150.0, 0.5, 7), (152.55, 0.83, 4), (120.0, 0.35, 10)])
+def test_put20_target_has_a_20_percent_chance_in_the_money(close, iv, days):
+    k = VT.put20_target(close, iv, days)
+    t = days / 365
+    d2 = (math.log(close / k) - iv * iv * t / 2) / (iv * math.sqrt(t))
+    assert _ncdf(-d2) == pytest.approx(0.20, abs=1e-9)
+    assert k < close
+    with pytest.raises(ValueError):
+        VT.put20_target(close, 0.0, days)
+
+
+def test_the_sold_put_strike_is_the_listed_one_nearest_k_star_ties_lower():
+    assert VT.strike_candidates(141.25)[:2] == [140.0, 142.5]          # a tie: the lower strike first
+    assert VT.strike_candidates(141.3)[0] == 142.5
+
+
+def test_fill_adds_the_sold_put_fields(days):
+    fake = FakeLSEG(days)
+    rows, _ = run(fake)
+    for r in rows:
+        e, d = D.fromisoformat(r["expiry"]), D.fromisoformat(r["date"])
+        kstar = VT.put20_target(r["close"], r["iv"], (e - d).days)
+        listed = [k for k in VT.strike_candidates(kstar) if k % 5 == 0]  # the fake lists $5 strikes only
+        assert r["put_strike"] == listed[0] and r["put_strike"] < r["close"]
+        assert r["iv_put20"] == 0.52                                     # the fake's put IMP_VOLT / 100
+    assert VT.check_rows(rows) == []
+
+
+def test_add_put_fills_old_rows_once_per_put_ric_and_leaves_filled_rows(days):
+    fake = FakeLSEG(days)
+    rows, _ = run(fake)
+    old = [{k: v for k, v in r.items() if k not in ("put_strike", "iv_put20")} for r in rows]
+    old[-1] = dict(rows[-1])                                             # one row already has its fields
+    fake.asked.clear()
+    p = O.Pull(5000, get_history=fake, sleep=lambda s: None)
+    out, what = O.add_put(p, old, D(2026, 12, 1))
+    assert [r["put_strike"] for r in out] == [r["put_strike"] for r in rows]
+    assert [r["iv_put20"] for r in out] == [r["iv_put20"] for r in rows]
+    assert f"on {len(rows) - 1} of {len(rows) - 1} rows" in what
+    opt = [a for a in fake.asked if a != "NVDA.O"]
+    assert opt and max(opt.count(a) for a in set(opt)) == 1
+    assert all(build_option_ric("NVDA", D.fromisoformat(r["expiry"]), r["put_strike"], "P",
+                                expired=D.fromisoformat(r["expiry"]) < D(2026, 12, 1)) in fake.asked
+               for r in out[:-1])
+
+
+def test_add_put_without_a_served_put_records_null(days):
+    fake = FakeLSEG(days)
+    rows, _ = run(fake)
+    old = [{k: v for k, v in r.items() if k not in ("put_strike", "iv_put20")} for r in rows]
+    fake.missing = {D.fromisoformat(rows[0]["date"])}                    # no quote on that session for any option
+    out, _ = O.add_put(O.Pull(5000, get_history=fake, sleep=lambda s: None), old, D(2026, 12, 1))
+    assert out[0]["put_strike"] is None and out[0]["iv_put20"] is None and out[1]["iv_put20"] == 0.52
+
+
+def test_check_rows_validates_the_sold_put_fields():
+    ok = {"date": "2026-11-30", "close": 152.55, "rv21": 1.2, "expiry": "2026-12-04", "strike": 152.5,
+          "iv_call": 0.80, "iv_put": 0.87, "iv": 0.83, "put_strike": 140.0, "iv_put20": 0.95}
+    assert VT.check_rows([ok]) == []
+    assert VT.check_rows([dict(ok, put_strike=None, iv_put20=None)]) == []
+    assert VT.check_rows([dict(ok, iv_put20=95.0)])                       # a percent
+    assert VT.check_rows([dict(ok, put_strike=170.0)])                    # above the money
+    assert VT.check_rows([dict(ok, iv=None)])                             # placed from no at-the-money iv
