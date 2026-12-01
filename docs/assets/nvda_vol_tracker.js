@@ -7,7 +7,7 @@
  * cache, checks it, and only then replaces the element's content with the latest readings, the wrong-if (1) status
  * and a line chart. If the fetch fails or the file is malformed, the baked content stays and one muted line says so.
  *
- * Wrong if (1): implied below the 21-day realized for data-run (default 40) sessions in a row, counted back from the
+ * Implied is converted to a trading-day basis first (toTradingDays). Wrong if (1): implied below the 21-day realized for data-run (default 40) sessions in a row, counted back from the
  * latest session that has both lines.
  *
  *   <div data-nvda-tracker="nvda" data-run="40"> ...baked... </div>
@@ -186,7 +186,7 @@
     var last = full[full.length - 1], run = belowRun(full);
     var out = el("div", "vt-w");
     var st = el("div", "vt-stats");
-    st.appendChild(stat("Implied", pct(last.iv), "weekly at-the-money"));
+    st.appendChild(stat("Implied", pct(last.iv), "weekly at-the-money, trading-day basis"));
     st.appendChild(stat("Realized", pct(last.rv21), "last 21 sessions"));
     st.appendChild(stat("Gap", pts(last.iv - last.rv21), "implied less realized"));
     st.appendChild(stat("Sessions in a row with implied below realized", String(run), "the line is " + line));
@@ -219,6 +219,29 @@
     });
   }
 
+  // LSEG quotes implied volatility on calendar days (T = days / 365); the realized line is on trading sessions (252 a
+  // year). Implied is put on the trading-day basis before anything is compared: iv x sqrt((D / 365) / (h / 252)), D
+  // the calendar days to the row's expiry, h the sessions after the row through the expiry (the file's own dates,
+  // then weekdays less NYSE holidays past its last row).
+  var HOLIDAYS = {"2026-12-25": 1, "2027-01-01": 1, "2027-01-18": 1, "2027-02-15": 1, "2027-03-26": 1, "2027-05-31": 1,
+                  "2027-06-18": 1, "2027-07-05": 1, "2027-09-06": 1, "2027-11-25": 1, "2027-12-24": 1};
+  function iso(t) { return new Date(t).toISOString().slice(0, 10); }
+  function toTradingDays(rows) {
+    var DAY = 864e5, dates = rows.map(function (r) { return r.date; });
+    var t = Date.parse(dates[dates.length - 1] + "T00:00:00Z");
+    for (var k = 0; k < 40; ) {
+      t += DAY;
+      var wd = new Date(t).getUTCDay(), s = iso(t);
+      if (wd > 0 && wd < 6 && !HOLIDAYS[s]) { dates.push(s); k++; }
+    }
+    rows.forEach(function (r) {
+      if (!num(r.iv) || typeof r.expiry !== "string") return;
+      var D = Math.round((Date.parse(r.expiry + "T00:00:00Z") - Date.parse(r.date + "T00:00:00Z")) / DAY), h = 0;
+      for (var i = 0; i < dates.length; i++) if (dates[i] > r.date && dates[i] <= r.expiry) h++;
+      if (D > 0 && h > 0) { r.iv_calendar = r.iv; r.iv = r.iv * Math.sqrt((D / 365) / (h / 252)); }
+    });
+  }
+
   function start() {
     var nodes = document.querySelectorAll("[data-nvda-tracker]");
     if (!nodes.length) return;
@@ -229,6 +252,7 @@
       .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
       .then(function (d) {
         check(d);
+        toTradingDays(d.rows);
         Array.prototype.forEach.call(nodes, function (n) { render(n, d); });
       })
       .catch(function (e) {
