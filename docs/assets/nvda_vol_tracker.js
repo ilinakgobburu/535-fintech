@@ -1,0 +1,244 @@
+/*
+ * The thesis tracker on the trend-condor page: NVDA's weekly at-the-money implied volatility against its 21-day
+ * realized volatility. No libraries; plain ES5 plus fetch and Promise (Safari 15+).
+ *
+ * Every element with data-nvda-tracker holds a baked fallback. This script fetches data/nvda_vol_tracker.json
+ * (written each weeknight by .github/workflows/nvda-vol-tracker.yml) relative to the page and never from the browser's
+ * cache, checks it, and only then replaces the element's content with the latest readings, the wrong-if (1) status
+ * and a line chart. If the fetch fails or the file is malformed, the baked content stays and one muted line says so.
+ *
+ * Wrong if (1): implied below the 21-day realized for data-run (default 40) sessions in a row, counted back from the
+ * latest session that has both lines.
+ *
+ *   <div data-nvda-tracker="nvda" data-run="40"> ...baked... </div>
+ *   <script src="assets/nvda_vol_tracker.js" defer></script>
+ */
+(function () {
+  "use strict";
+
+  var SRC = "data/nvda_vol_tracker.json";
+  var SVG = "http://www.w3.org/2000/svg";
+  var MINUS = "−";
+  var MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  var IV_C = "var(--accent,#2F5D8A)", RV_C = "var(--warn,#B4541A)", uid = 0;
+
+  var CSS = [
+    ".vt-w{font-family:var(--font,system-ui,-apple-system,sans-serif);color:var(--text,#1C2430);min-width:0}",
+    ".vt-w *{box-sizing:border-box}",
+    ".vt-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:4px 0 12px}",
+    ".vt-stat{min-width:0;padding:10px 12px;border:1px solid var(--line,#E1E5EB);border-radius:8px;" +
+      "background:var(--panel,#fff)}",
+    ".vt-k{font-size:11px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--faint,#5F6878)}",
+    ".vt-v{font:600 21px/1.2 var(--font,system-ui,sans-serif);color:var(--heading,#16263F);margin-top:4px;" +
+      "font-variant-numeric:tabular-nums}",
+    ".vt-d{font-size:12.5px;color:var(--muted,#4E5868);margin-top:3px}",
+    ".vt-status{font-size:14px;line-height:1.5;padding:8px 12px;border-radius:8px;margin:0 0 12px;border:1px solid}",
+    ".vt-ok{color:var(--up,#1E7A46);background:rgba(30,122,70,.07);border-color:rgba(30,122,70,.3)}",
+    ".vt-bad{color:var(--down,#B42318);background:rgba(180,35,24,.07);border-color:rgba(180,35,24,.32)}",
+    ".vt-legend{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:13px;color:var(--muted,#4E5868);margin:0 0 4px}",
+    ".vt-legend i{display:inline-block;width:18px;height:3px;border-radius:2px;vertical-align:middle;margin-right:6px}",
+    ".vt-legend i.vt-band{height:10px;opacity:.5}",
+    ".vt-chart{position:relative;min-width:0}",
+    ".vt-chart svg{display:block;width:100%;height:auto;overflow:visible}",
+    ".vt-chart svg:focus-visible{outline:2px solid var(--accent,#2F5D8A);outline-offset:3px;border-radius:4px}",
+    ".vt-chart text{font-family:var(--font,system-ui,sans-serif);font-size:12px;fill:var(--faint,#5F6878)}",
+    ".vt-tip{position:absolute;top:0;pointer-events:none;background:var(--panel,#fff);border:1px solid " +
+      "var(--line,#E1E5EB);border-radius:6px;box-shadow:0 2px 8px rgba(22,38,63,.12);padding:6px 9px;" +
+      "font-size:12.5px;line-height:1.45;color:var(--text,#1C2430);white-space:nowrap;display:none;z-index:2}",
+    ".vt-tip b{color:var(--heading,#16263F)}",
+    ".vt-fail{font-size:13px;color:var(--faint,#5F6878);margin:8px 0 0}",
+    "@media (max-width:640px){.vt-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.vt-v{font-size:18px}}"
+  ].join("\n");
+
+  function el(tag, cls, text) {
+    var e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text != null) e.textContent = text;
+    return e;
+  }
+  function svg(tag, attrs, style) {
+    var e = document.createElementNS(SVG, tag), k;
+    for (k in attrs) if (attrs.hasOwnProperty(k)) e.setAttribute(k, attrs[k]);
+    if (style) e.setAttribute("style", style);
+    return e;
+  }
+  function pct(x) { return (x * 100).toFixed(1) + "%"; }
+  function pts(x) { var v = (x * 100).toFixed(1); return (x < 0 ? MINUS + v.slice(1) : "+" + v) + " pts"; }
+  function longDate(s) {
+    var p = s.split("-");
+    return ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October",
+            "November", "December"][+p[1] - 1] + " " + (+p[2]) + ", " + p[0];
+  }
+  function num(x) { return typeof x === "number" && isFinite(x); }
+
+  function check(d) {
+    if (!d || !d.rows || !d.rows.length) throw new Error("no rows");
+    var prev = "", n = 0;
+    d.rows.forEach(function (r) {
+      if (typeof r.date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(r.date) || r.date <= prev) throw new Error("dates");
+      prev = r.date;
+      ["iv", "rv21"].forEach(function (k) {
+        if (r[k] != null && (!num(r[k]) || r[k] <= 0 || r[k] >= 5)) throw new Error(k + " on " + r.date);
+      });
+      if (num(r.iv) && num(r.rv21)) n++;
+    });
+    if (n < 2) throw new Error("fewer than two full rows");
+  }
+
+  // how many of the latest sessions with both lines, in a row, have implied below realized
+  function belowRun(full) {
+    var n = 0, i;
+    for (i = full.length - 1; i >= 0 && full[i].iv < full[i].rv21; i--) n++;
+    return n;
+  }
+
+  function stat(k, v, d) {
+    var b = el("div", "vt-stat");
+    b.appendChild(el("div", "vt-k", k));
+    b.appendChild(el("div", "vt-v", v));
+    if (d) b.appendChild(el("div", "vt-d", d));
+    return b;
+  }
+
+  function chart(box, rows, title) {
+    var W = Math.max(300, box.clientWidth || 640), narrow = W < 520;
+    var H = narrow ? 250 : 300, m = {l: narrow ? 38 : 46, r: 10, t: 10, b: 28};
+    var pw = W - m.l - m.r, ph = H - m.t - m.b, n = rows.length, hi = 0, i;
+    rows.forEach(function (r) { hi = Math.max(hi, num(r.iv) ? r.iv : 0, num(r.rv21) ? r.rv21 : 0); });
+    var step = hi > 1.2 ? 0.4 : 0.2, top = Math.ceil(hi / step) * step;
+    var X = function (j) { return m.l + (n === 1 ? 0 : j * pw / (n - 1)); };
+    var Y = function (v) { return m.t + ph - v / top * ph; };
+    var id = "vt" + (++uid);
+    var s = svg("svg", {viewBox: "0 0 " + W + " " + H, width: W, height: H, role: "img", tabindex: "0",
+                        "aria-labelledby": id + "t " + id + "d"});
+    var t = svg("title", {id: id + "t"}); t.textContent = title; s.appendChild(t);
+    var last = rows[n - 1];
+    var dsc = svg("desc", {id: id + "d"});
+    dsc.textContent = "Daily, " + rows[0].date + " to " + last.date + ". Latest: implied " +
+      (num(last.iv) ? pct(last.iv) : "n/a") + ", realized " + (num(last.rv21) ? pct(last.rv21) : "n/a") + ".";
+    s.appendChild(dsc);
+    for (var v = 0; v <= top + 1e-9; v += step) {                                 // gridlines and y labels
+      s.appendChild(svg("line", {x1: m.l, x2: W - m.r, y1: Y(v), y2: Y(v)}, "stroke:var(--line-soft,#EBEEF2)"));
+      var yl = svg("text", {x: m.l - 6, y: Y(v) + 4, "text-anchor": "end"}); yl.textContent = Math.round(v * 100) + "%";
+      s.appendChild(yl);
+    }
+    var lastQ = "", every = narrow ? 2 : 1, q = 0;                                // x labels: each quarter's start
+    rows.forEach(function (r, j) {
+      var mo = +r.date.slice(5, 7), key = r.date.slice(0, 4) + "-" + Math.floor((mo - 1) / 3);
+      if (key !== lastQ && (mo - 1) % 3 === 0) {
+        if (q++ % every === 0) {
+          var xl = svg("text", {x: X(j), y: H - 8, "text-anchor": "middle"});
+          xl.textContent = MONTHS[mo - 1] + " " + r.date.slice(2, 4);
+          s.appendChild(xl);
+          s.appendChild(svg("line", {x1: X(j), x2: X(j), y1: m.t + ph, y2: m.t + ph + 4}, "stroke:var(--line,#E1E5EB)"));
+        }
+      }
+      lastQ = key;
+    });
+    var band = "", runA = [], runB = [];                                          // shaded where implied > realized
+    function flush() {
+      if (runA.length > 1) band += "M" + runA.join("L") + "L" + runB.reverse().join("L") + "Z";
+      runA = []; runB = [];
+    }
+    var ivp = "", rvp = "", pi = false, pr = false;
+    rows.forEach(function (r, j) {
+      var x = X(j).toFixed(1);
+      if (num(r.iv)) { ivp += (pi ? "L" : "M") + x + "," + Y(r.iv).toFixed(1); pi = true; } else pi = false;
+      if (num(r.rv21)) { rvp += (pr ? "L" : "M") + x + "," + Y(r.rv21).toFixed(1); pr = true; } else pr = false;
+      if (num(r.iv) && num(r.rv21) && r.iv > r.rv21) {
+        runA.push(x + "," + Y(r.iv).toFixed(1)); runB.push(x + "," + Y(r.rv21).toFixed(1));
+      } else flush();
+    });
+    flush();
+    if (band) s.appendChild(svg("path", {d: band}, "fill:" + IV_C + ";opacity:.13;stroke:none"));
+    s.appendChild(svg("path", {d: rvp}, "fill:none;stroke:" + RV_C + ";stroke-width:1.6;stroke-linejoin:round"));
+    s.appendChild(svg("path", {d: ivp}, "fill:none;stroke:" + IV_C + ";stroke-width:1.8;stroke-linejoin:round"));
+    var cross = svg("line", {x1: 0, x2: 0, y1: m.t, y2: m.t + ph}, "stroke:var(--faint,#5F6878);stroke-width:1;display:none");
+    s.appendChild(cross);
+    var wrap = el("div", "vt-chart"), tip = el("div", "vt-tip");
+    wrap.appendChild(s); wrap.appendChild(tip);
+    function show(clientX) {
+      var rect = s.getBoundingClientRect(), x = (clientX - rect.left) * W / rect.width;
+      var j = Math.max(0, Math.min(n - 1, Math.round((x - m.l) / pw * (n - 1)))), r = rows[j];
+      cross.setAttribute("x1", X(j)); cross.setAttribute("x2", X(j)); cross.style.display = "";
+      tip.innerHTML = "";
+      tip.appendChild(el("b", null, longDate(r.date)));
+      tip.appendChild(el("div", null, "Implied " + (num(r.iv) ? pct(r.iv) : "n/a")));
+      tip.appendChild(el("div", null, "Realized 21-day " + (num(r.rv21) ? pct(r.rv21) : "n/a")));
+      if (num(r.iv) && num(r.rv21)) tip.appendChild(el("div", null, "Gap " + pts(r.iv - r.rv21)));
+      tip.style.display = "block";
+      var px = X(j) * rect.width / W, tw = tip.offsetWidth;
+      tip.style.left = Math.max(0, Math.min(rect.width - tw, px + 12 > rect.width - tw ? px - tw - 12 : px + 12)) + "px";
+    }
+    function hide() { tip.style.display = "none"; cross.style.display = "none"; }
+    s.addEventListener("mousemove", function (e) { show(e.clientX); });
+    s.addEventListener("mouseleave", hide);
+    s.addEventListener("touchstart", function (e) { if (e.touches[0]) show(e.touches[0].clientX); }, {passive: true});
+    s.addEventListener("touchmove", function (e) { if (e.touches[0]) show(e.touches[0].clientX); }, {passive: true});
+    s.addEventListener("touchend", hide);
+    s.addEventListener("blur", hide);
+    return wrap;
+  }
+
+  function render(node, data) {
+    var rows = data.rows, line = Math.max(1, parseInt(node.getAttribute("data-run"), 10) || 40);
+    var full = rows.filter(function (r) { return num(r.iv) && num(r.rv21); });
+    var last = full[full.length - 1], run = belowRun(full);
+    var out = el("div", "vt-w");
+    var st = el("div", "vt-stats");
+    st.appendChild(stat("Implied", pct(last.iv), "weekly at-the-money"));
+    st.appendChild(stat("Realized", pct(last.rv21), "last 21 sessions"));
+    st.appendChild(stat("Gap", pts(last.iv - last.rv21), "implied less realized"));
+    st.appendChild(stat("Sessions in a row with implied below realized", String(run), "the line is " + line));
+    out.appendChild(st);
+    var bad = run >= line;
+    out.appendChild(el("p", "vt-status " + (bad ? "vt-bad" : "vt-ok"),
+      "Wrong if (1): " + (bad ? "triggered \u2014 " : "not triggered \u2014 ") +
+      (run ? "implied has been below realized for " + run + " session" + (run === 1 ? "" : "s") + " in a row"
+           : "implied is not below realized at the latest close") +
+      "; the line is " + line + ". As of the " + longDate(data.as_of || last.date) + " close."));
+    var lg = el("div", "vt-legend"), a = el("span"), b = el("span"), c = el("span"), i1 = el("i"), i2 = el("i"),
+        i3 = el("i", "vt-band");
+    i1.style.background = IV_C; i2.style.background = RV_C; i3.style.background = IV_C;
+    a.appendChild(i1); a.appendChild(document.createTextNode("Implied (weekly at-the-money)"));
+    b.appendChild(i2); b.appendChild(document.createTextNode("Realized (21-day)"));
+    c.appendChild(i3); c.appendChild(document.createTextNode("Implied above realized"));
+    lg.appendChild(a); lg.appendChild(b); lg.appendChild(c);
+    out.appendChild(lg);
+    var holder = el("div");
+    out.appendChild(holder);
+    node.innerHTML = "";
+    node.appendChild(out);
+    var title = "NVDA implied and realized volatility, daily";
+    function draw() { holder.innerHTML = ""; holder.appendChild(chart(holder, rows, title)); }
+    draw();
+    var w = holder.clientWidth, timer;
+    window.addEventListener("resize", function () {
+      clearTimeout(timer);
+      timer = setTimeout(function () { if (holder.clientWidth !== w) { w = holder.clientWidth; draw(); } }, 150);
+    });
+  }
+
+  function start() {
+    var nodes = document.querySelectorAll("[data-nvda-tracker]");
+    if (!nodes.length) return;
+    var style = document.createElement("style");
+    style.textContent = CSS;
+    document.head.appendChild(style);
+    fetch(SRC, {cache: "no-store"})
+      .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
+      .then(function (d) {
+        check(d);
+        Array.prototype.forEach.call(nodes, function (n) { render(n, d); });
+      })
+      .catch(function (e) {
+        Array.prototype.forEach.call(nodes, function (n) {
+          n.appendChild(el("p", "vt-fail", "The nightly tracker file could not be loaded (" + e.message +
+                           "); the figures above are from the page's last build."));
+        });
+      });
+  }
+
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start);
+  else start();
+})();

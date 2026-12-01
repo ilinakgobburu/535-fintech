@@ -1,0 +1,92 @@
+name: NVDA vol tracker
+
+# Every weeknight: add the last close's row to docs/data/nvda_vol_tracker.json, NVDA's weekly at-the-money implied
+# volatility against its 21-day realized volatility, which the trend-condor page's thesis tracker charts
+# (docs/assets/nvda_vol_tracker.js). nvda_vol_tracker.py pulls LSEG; lib/vol_tracker.py holds the rules. Rows are
+# append-only: a run adds every final session after the file's last row and never rewrites one.
+# This workflow commits nothing but that file: a failed run leaves the orders, the book, the marks and the old file
+# as they were.
+on:
+  schedule:
+    # Off the hour and clear of the far-wing orders (03:00 and 06:00 UTC) and the NVDA marks (04:45 and 09:15 UTC);
+    # the wait step below keeps it apart from any of them that GitHub starts late.
+    - cron: "15 4 * * 2-6"   # 04:15 UTC Tue-Sat = 23:15 New York Mon-Fri in winter (00:15 in summer)
+    - cron: "45 10 * * 2-6"  # the retry, 05:45 New York in winter (06:45 in summer), before the open: nothing to do if
+                             # the first run added tonight's close; otherwise it adds what LSEG has by then
+  workflow_dispatch:
+
+# Its own group: GitHub keeps at most one running and one pending run per group, so in a shared group a tracker run
+# could cancel a pending orders or marks run. It logs in with lseg_login.open_session(take_over=False), so it never
+# signs out another run's session: while one holds the login its login fails and nothing is written (the retry, or
+# the next night, adds the row).
+concurrency:
+  group: nvda-vol-tracker
+  cancel-in-progress: false
+
+# The repository's default token can only read, so the commit step needs write access; actions: read lets the wait
+# step list the repository's workflow runs.
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  track:
+    # Only main: a run started from another branch would rebase that branch onto main and push it.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    # up to 100 minutes waiting for an LSEG run to finish, then the pull itself (a minute or two)
+    timeout-minutes: 120
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install packages (same versions as requirements.txt)
+        run: pip install lseg-data==2.1.1 pandas==2.2.3 numpy==1.26.4
+
+      # No login while another LSEG run is queued or running: waits for it (asking GitHub every minute, at most
+      # 100 minutes), and fails, before any login, if one still is then. The job's own token, read-only for runs.
+      - name: Wait until no other LSEG workflow is queued or running
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python lseg_wait.py --self nvda-vol-tracker.yml --max-wait-minutes 100 --poll-seconds 60
+
+      - name: Add the last close
+        id: track
+        env:
+          PYTHONWARNINGS: ignore::FutureWarning   # lseg-data's pandas deprecation notices
+          LSEG_APP_KEY: ${{ secrets.LSEG_APP_KEY }}
+          LSEG_USERNAME: ${{ secrets.LSEG_USERNAME }}
+          LSEG_PASSWORD: ${{ secrets.LSEG_PASSWORD }}
+        run: python nvda_vol_tracker.py ${{ github.event.schedule == '45 10 * * 2-6' && '--retry' || '' }}
+
+      - name: Commit docs/data/nvda_vol_tracker.json
+        env:
+          AS_OF: ${{ steps.track.outputs.as_of }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if [ -f docs/data/nvda_vol_tracker.json ]; then git add -- docs/data/nvda_vol_tracker.json; fi
+          if git diff --cached --quiet; then
+            echo "docs/data/nvda_vol_tracker.json is unchanged"
+            exit 0
+          fi
+          # only the tracker: stop if anything else is staged
+          if git diff --cached --name-only | grep -v -x 'docs/data/nvda_vol_tracker.json'; then
+            echo "Files other than docs/data/nvda_vol_tracker.json are staged: nothing committed"
+            exit 1
+          fi
+          git commit -m "NVDA vol tracker through the ${AS_OF} close"
+          # The orders, the marks, the price job or Sanji may have pushed since the checkout: replay this commit on
+          # top and retry (anything else changed in the checkout is set aside and put back, never committed).
+          for attempt in 1 2 3; do
+            if git pull --rebase --autostash origin main && git push origin HEAD:main; then
+              exit 0
+            fi
+            sleep 10
+          done
+          exit 1

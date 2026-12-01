@@ -23,7 +23,8 @@ import nm_synth as S
 
 WORKFLOWS = S.REPO / ".github" / "workflows"
 LSEG_WORKFLOWS = {"far-wings-orders.yml": "Far-wing orders", "vol-arb-orders.yml": "Vol-arb orders",
-                  "wheel-orders.yml": "Wheel orders", "lseg-plot.yml": "LSEG plot"}
+                  "wheel-orders.yml": "Wheel orders", "lseg-plot.yml": "LSEG plot",
+                  "nvda-vol-tracker.yml": "NVDA vol tracker"}
 
 
 @pytest.fixture(scope="module")
