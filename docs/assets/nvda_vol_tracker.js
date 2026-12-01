@@ -22,9 +22,9 @@
   var SVG = "http://www.w3.org/2000/svg";
   var MINUS = "−";
   var MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-  // series colors: categorical slots 1 (blue) and 2 (orange), validated for colorblind separation and contrast on
-  // the white panel; the at-the-money line is a neutral reference, dashed and drawn on top
-  var IV_C = "#2a78d6", RV_C = "#eb6834", ATM_C = "#6b7280", uid = 0;
+  // series colors: blue, orange and a darker aqua for the at-the-money line, validated as a set (all pairs) for
+  // colorblind separation and contrast on the white panel; the aqua line is also dashed and drawn on top
+  var IV_C = "#2a78d6", RV_C = "#eb6834", ATM_C = "#14996b", uid = 0;
 
   var CSS = [
     ".vt-w{font-family:var(--font,system-ui,-apple-system,sans-serif);color:var(--text,#1C2430);min-width:0}",
@@ -167,7 +167,7 @@
     s.appendChild(svg("path", {d: rvp}, "fill:none;stroke:" + RV_C + ";stroke-width:2;stroke-linejoin:round"));
     s.appendChild(svg("path", {d: pp}, "fill:none;stroke:" + IV_C + ";stroke-width:2.2;stroke-linejoin:round"));
     // drawn last and dashed: it runs a few points under the sold-put line and would otherwise be hidden by it
-    s.appendChild(svg("path", {d: ap}, "fill:none;stroke:" + ATM_C + ";stroke-width:1.5;stroke-dasharray:5 3;" +
+    s.appendChild(svg("path", {d: ap}, "fill:none;stroke:" + ATM_C + ";stroke-width:2;stroke-dasharray:6 3;" +
                                        "stroke-linejoin:round"));
     var cross = svg("line", {x1: 0, x2: 0, y1: m.t, y2: m.t + ph}, "stroke:var(--faint,#5F6878);stroke-width:1;display:none");
     s.appendChild(cross);
@@ -336,10 +336,11 @@
     st.appendChild(stat("Hedged weeks above 0", Math.round(up / n * 100) + "%", up + " of " + n));
     host.appendChild(st);
     var lg = el("div", "vt-legend");
-    [[IV_C, "Hedged daily"], [RV_C, "Unhedged"], [ATM_C, "Zero"]].forEach(function (x) {
+    var ZERO_C = "var(--faint,#5F6878)";            // the zero line's own neutral, as drawn above
+    [[IV_C, "Hedged daily"], [RV_C, "Unhedged"], [ZERO_C, "Zero"]].forEach(function (x) {
       var sp = el("span"), sw = el("i");
       sw.style.background = x[0];
-      if (x[0] === ATM_C) sw.style.height = "1px";
+      if (x[0] === ZERO_C) sw.style.height = "1px";
       sp.appendChild(sw); sp.appendChild(document.createTextNode(x[1])); lg.appendChild(sp);
     });
     host.appendChild(lg);
