@@ -254,7 +254,7 @@
       thesis in the assignment's format: the one-sentence thesis, the time horizon, a tracker that updates every
       weeknight, the wrong-if conditions, a rough alpha and cost note, and the macro setting. <b>Part 2</b>, collapsed
       at the bottom, is <b>the implementation of that thesis, already completed</b>: the thesis as first written
-      (section 1); the trading rules, registered on November 22, 2026 before any result was computed; the 2024–26 weekly backtest,
+      (section 1); the trading rules, registered on November 22, 2026; the 2024–26 weekly backtest,
       which passed its bar; where the profit came from; the monitoring limits, including an original breach-check monitor; and the live run: the code was frozen on November 30, 2026, and a 52-week forward walk on weeks that have not happened yet starts with the <span class="nw">2026-11-30</span> close, tilt only judged and the headline and six alternatives reported beside it. This page was first published on November 23, 2026 with the thesis, the rules, the backtest and the forward walk's plan (<a href="https://github.com/ilinakgobburu/535-fintech/commits/main/docs/trend_condor.html">its history on GitHub</a>); Part 1 restates that thesis in the assignment's format and adds the nightly tracker.</div>
     <div class="meta"><div class="chip"><i>Weekly test (judged)</i><b>Headline stress Sharpe 0.987 (bar 0.5): passes</b></div><div class="chip"><i>Tilt only</i><b>Sharpe 1.127, chosen after seeing the weekly test</b></div><div class="chip"><i>Forward walk</i><b>Not started; 52 weeks from <span class="nw">2026-11-30</span></b></div><div class="chip"><i>Book</i><b>NVDA, $100,000</b></div><div class="chip"><i>Tested on</i><b>Six stocks monthly (seen), NVDA weekly 2024–26</b></div></div>
   </header>
@@ -400,13 +400,13 @@
     </div>
   </section></details>
   <footer>
-    <p>Built December 1, 2026, at 12:25 pm New York. Every figure on this page is read from the
+    <p>Built December 1, 2026, at 12:31 pm New York. Every figure on this page is read from the
     strategy's research records when the page is built, and the build stops if a number no longer matches what the
     page says.</p>
     <details class="more"><summary>Sources and file fingerprints</summary><div class="in">
     Built from unpublished local research records, so they are
     described here, not linked: the strategy's registration and its forward walk's (config/trend_condor.yaml and
-    config/trend_condor_forward.yaml at <code>80f9188</code>), the development output (sha256
+    config/trend_condor_forward.yaml at <code>7fb8a26</code>), the development output (sha256
     <code>a69aa65d7a33a0b72593248188387c55a6e26936994bcc004fb4dd0a274fde9d</code>) and the weekly test's output (sha256 <code>963c54fbe285c90d4603105958e6abc08c78d0db95352d547740d2b717ad19f9</code>),
     each checked against the hash its result key records, and the engine's rail levels. The monitoring sections read the exploration's registration (config/tc_monitor_explore.yaml), its three outputs (sha256 <code>1f7bb7dbbd3999da30e1803940e52be9d8900b7626c7b7e77438303a73f2e083</code>, <code>94fc1687772b6afe1747d811dd7dc23be603a25f16416ea34edf9a305d2859ca</code> and <code>a3b933f8f610126956c64362e548e06553783e63ea5eea78de89458b49639470</code>), checked the same way, and its monitor code (explore/tc_monitor.py, run on the course page's worked example). Every figure is read from
     those when the page is built, and the build stops if a source is missing or a statement here no longer holds for
