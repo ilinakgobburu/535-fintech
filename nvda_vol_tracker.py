@@ -44,6 +44,7 @@ import pandas as pd
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "trading_app"))
+from trading_app.lib import hedged_put as HP  # noqa: E402
 from trading_app.lib import vol_tracker as VT  # noqa: E402
 from trading_app.lib.ric import build_option_ric  # noqa: E402
 
@@ -53,6 +54,7 @@ except ImportError:          # the tests replace it; the Action installs lseg-da
     ld = None
 
 OUT = ROOT / "docs" / "data" / "nvda_vol_tracker.json"
+HEDGED_OUT = ROOT / "docs" / "data" / "nvda_hedged_put.json"     # the payoff tracker (config/tc_hedged_put.yaml)
 STOCK, ROOT_SYMBOL = "NVDA.O", "NVDA"
 NY = ZoneInfo("America/New_York")
 PAUSE = 0.4              # seconds after every LSEG request: the course guideline is at most 3 a second
@@ -63,6 +65,8 @@ FAILS_IN_A_ROW = 10
 DEFAULT_ATTEMPTS = 300
 FINAL_AFTER = dt.time(18, 0)              # today's close counts as final from this New York time
 WINDOW_OPEN, WINDOW_CLOSE = dt.time(12, 0), dt.time(21, 30)   # a laptop's only LSEG hours (New York)
+LEAD = dt.timedelta(days=4)   # LSEG's history can leave out the start date itself: every option request starts
+                              # this much earlier (rows before the sessions asked for are ignored)
 RECENT = 2               # the latest sessions whose missing implied volatility means "not final yet"
 DEFINITION = {
     "implied": "LSEG's implied volatility (IMP_VOLT) of NVDA's at-the-money call and put at the close, averaged: the "
@@ -75,6 +79,21 @@ DEFINITION = {
     "basis": "implied values are LSEG's, on its calendar-day basis; the page puts them on trading days",
     "units": "decimals: 0.45 is 45% a year",
     "source": "LSEG, pulled each weeknight by .github/workflows/nvda-vol-tracker.yml",
+}
+
+
+HP_DEFINITION = {
+    "weeks": "every tracker row dated on a Monday whose expiry falls in the same week, 2024-07-01 on, with a sold put; "
+             "the others are left out and counted by reason",
+    "trade": "sell one put (100 shares) at the Monday close at the row's put_strike and expiry, at its closing bid; "
+             "hedged: hold delta x 100 shares at each close through the session before the expiry, delta the "
+             "Black-Scholes put delta with the put's own LSEG IMP_VOLT that day (calendar basis, r = 0; a day without "
+             "it keeps the previous delta), 5 bp on every share trade, the hedge closed at the expiry close",
+    "pnl": "dollars a contract: unhedged = 100 x bid - max(K - S, 0) x 100 at the expiry close; hedged = unhedged + "
+           "hedge gains - hedge costs",
+    "scope": "the raw claim: every week, without the strategy's gate, its bought wing or its call side",
+    "source": "LSEG (BID, ASK, IMP_VOLT of the put; closes from docs/data/nvda_vol_tracker.json), pulled each weeknight "
+              "by .github/workflows/nvda-vol-tracker.yml",
 }
 
 
@@ -182,7 +201,7 @@ class Options:
         listed = False
         for expired in forms:
             ric = build_option_ric(ROOT_SYMBOL, expiry, strike, cp, expired=expired)
-            df = self.p.history(universe=ric, fields=["IMP_VOLT"], interval="daily", start=str(start),
+            df = self.p.history(universe=ric, fields=["IMP_VOLT"], interval="daily", start=str(start - LEAD),
                                 end=str(min(end, expiry)))
             if df is None:
                 continue
@@ -261,6 +280,92 @@ def add_put(p: Pull, rows: list[dict], today: dt.date) -> tuple[list, str]:
     return out, f"sold-put fields on {done} of {len(todo)} rows in {p.attempts} requests{note}"
 
 
+def put_quotes(p: Pull, expiry: dt.date, strike: float, start: dt.date, end: dt.date,
+               today: dt.date) -> pd.DataFrame | None:
+    """One put's daily BID, ASK and IMP_VOLT from `start` to `end`: its ^ RIC once expired, the live one before that
+    (and for some days after the expiry); None when LSEG serves neither."""
+    for expired in ([False] if expiry >= today else [True, False]):
+        ric = build_option_ric(ROOT_SYMBOL, expiry, strike, "P", expired=expired)
+        df = p.history(universe=ric, fields=["BID", "ASK", "IMP_VOLT"], interval="daily", start=str(start - LEAD),
+                       end=str(min(end, expiry)))
+        if df is not None and not df.empty:
+            return df
+    return None
+
+
+def _num(df: pd.DataFrame, col: str, d: dt.date) -> float | None:
+    if col not in df:
+        return None
+    x = pd.to_numeric(df[col], errors="coerce")
+    x = x[[t.date() == d for t in x.index]]
+    return None if x.empty or pd.isna(x.iloc[0]) else float(x.iloc[0])
+
+
+def empty_hedged() -> dict:
+    return {"as_of": None, "definition": HP_DEFINITION, "weeks": [], "left_out": {"counts": {}, "weeks": []},
+            "open": None}
+
+
+def hedged_update(p: Pull, rows: list[dict], data: dict, today: dt.date) -> tuple[dict, str]:
+    """The payoff tracker after this run: every week the tracker file defines and the file does not hold yet, once its
+    expiry close is in the tracker (append-only: a recorded or left-out week is never redone); the open week is marked
+    afresh. A stop keeps the weeks finished so far."""
+    done = {w["entry"] for w in data["weeks"]} | {x["week"] for x in data["left_out"]["weeks"]}
+    cands, left = HP.week_plan(rows)
+    closes = {dt.date.fromisoformat(r["date"]): r["close"] for r in rows}
+    last = max(closes)
+    weeks, out, opened, note = list(data["weeks"]), list(data["left_out"]["weeks"]), None, ""
+    out += [x for x in left if x["week"] not in done]
+    try:
+        for c in cands:
+            m, e, k = dt.date.fromisoformat(c["entry"]), dt.date.fromisoformat(c["expiry"]), c["strike"]
+            if c["entry"] in done:
+                continue
+            settled = e <= last
+            df = put_quotes(p, e, k, m, min(e, last), today)
+            why = (HP.NOT_SERVED if df is None else HP.NO_BID if not ((_num(df, "BID", m) or 0) > 0)
+                   else HP.NO_IV if not ((_num(df, "IMP_VOLT", m) or 0) > 0) else None)
+            if why:
+                if settled:
+                    out.append({"week": c["entry"], "reason": why})
+                continue
+            bid = _num(df, "BID", m)
+            ivs = {t.date(): float(v) / 100.0 for t, v in pd.to_numeric(df["IMP_VOLT"], errors="coerce").dropna().items()}
+            span = {d: v for d, v in closes.items() if m <= d <= min(e, last)}
+            if settled:
+                weeks.append(HP.simulate(m, e, k, bid, span, ivs))
+            else:
+                b, a = _num(df, "BID", last), _num(df, "ASK", last)
+                mid = (b + a) / 2 if b is not None and a is not None and a >= b else None
+                opened = HP.open_marks(m, e, k, bid, span, ivs, mid)
+    except Stop as exc:
+        note = f"; stopped: {exc}"
+    weeks.sort(key=lambda w: w["entry"])
+    out.sort(key=lambda x: x["week"])
+    new = {"as_of": last.isoformat(), "definition": HP_DEFINITION, "weeks": weeks,
+           "left_out": {"counts": HP.counts(out), "weeks": out}, "open": opened}
+    added = len(weeks) - len(data["weeks"])
+    return new, f"payoff tracker: {added} week(s) added, {len(out) - len(data['left_out']['weeks'])} left out{note}"
+
+
+def read_hedged(path: Path) -> dict:
+    if not path.exists():
+        return empty_hedged()
+    d = json.loads(path.read_text())
+    if not isinstance(d.get("weeks"), list) or not isinstance((d.get("left_out") or {}).get("weeks"), list):
+        sys.exit(f"{path.name} is malformed: nothing written.")
+    return d
+
+
+def write_json(path: Path, data: dict) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(prefix=path.name + ".", suffix=".tmp", dir=path.parent)
+    with os.fdopen(fd, "w") as f:
+        json.dump(data, f, indent=0, separators=(",", ":"))
+        f.write("\n")
+    os.replace(tmp, path)
+
+
 def read_rows(path: Path) -> list[dict]:
     if not path.exists():
         return []
@@ -324,6 +429,9 @@ def main(argv=None) -> int:
     ap.add_argument("--out", type=Path, default=OUT)
     ap.add_argument("--start", type=dt.date.fromisoformat, default=VT.START, help="the first session (an empty file)")
     ap.add_argument("--end", type=dt.date.fromisoformat, default=None, help="the last session to fill")
+    ap.add_argument("--hedged-out", type=Path, default=HEDGED_OUT, help="the payoff tracker's file")
+    ap.add_argument("--hedged-only", action="store_true",
+                    help="only the payoff tracker, from the tracker file at --out as it stands (no new sessions)")
     ap.add_argument("--add-put", action="store_true",
                     help="a one-off: add the sold-put fields to the file's rows that have none (no new sessions)")
     a = ap.parse_args(argv)
@@ -336,13 +444,20 @@ def main(argv=None) -> int:
     from lseg_login import open_session
     session = open_session(take_over=False)
     try:
-        if a.add_put:
-            out, what = add_put(Pull(a.max_attempts), rows, now.date())
+        pull = Pull(a.max_attempts)
+        if a.hedged_only:
+            out, what = rows, "tracker rows unchanged"
+        elif a.add_put:
+            out, what = add_put(pull, rows, now.date())
         else:
-            out, what = fill(Pull(a.max_attempts), rows, now.date(), now, start=a.start, end=a.end)
+            out, what = fill(pull, rows, now.date(), now, start=a.start, end=a.end)
+        hedged, hwhat = (hedged_update(pull, out, read_hedged(a.hedged_out), now.date())
+                         if out and not a.add_put else (None, ""))
     finally:
         session.close()
     print(what)
+    if hwhat:
+        print(hwhat)
     if a.dry_run:
         for r in out[len(rows):][-5:]:
             print(json.dumps(r))
@@ -351,6 +466,10 @@ def main(argv=None) -> int:
         write(a.out, out)
         print(f"wrote {a.out.relative_to(ROOT) if a.out.is_relative_to(ROOT) else a.out}: {len(out)} sessions, "
               f"through {out[-1]['date']}")
+    if hedged is not None and not a.dry_run:
+        write_json(a.hedged_out, hedged)
+        print(f"wrote {a.hedged_out.name}: {len(hedged['weeks'])} weeks, {sum(hedged['left_out']['counts'].values())} "
+              f"left out")
     gh = os.environ.get("GITHUB_OUTPUT")
     if gh and out:
         with open(gh, "a") as f:

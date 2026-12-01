@@ -131,7 +131,8 @@ class FakeLSEG:
             raise Exception("The universe is not found")
         if exp < self.today and not expired and (exp, k, cp) not in self.lag:
             raise Exception("The universe is not found")         # long expired: only the ^ form answers
-        idx = [d for d in self.px.index if s <= d <= e and d.date() <= exp and d.date() not in self.missing]
+        # options leave out the start date itself, as LSEG's history can (the script asks from LEAD earlier)
+        idx = [d for d in self.px.index if s < d <= e and d.date() <= exp and d.date() not in self.missing]
         v = 50.0 if cp == "C" else 52.0
         return pd.DataFrame({"IMP_VOLT": [v] * len(idx)}, index=pd.DatetimeIndex(idx))
 

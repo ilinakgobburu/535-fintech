@@ -4,7 +4,8 @@ name: NVDA vol tracker
 # volatility against its 21-day realized volatility, which the trend-condor page's thesis tracker charts
 # (docs/assets/nvda_vol_tracker.js). nvda_vol_tracker.py pulls LSEG; lib/vol_tracker.py holds the rules. Rows are
 # append-only: a run adds every final session after the file's last row and never rewrites one.
-# This workflow commits nothing but that file: a failed run leaves the orders, the book, the marks and the old file
+# This workflow commits nothing but the two tracker files (docs/data/nvda_vol_tracker.json and
+# docs/data/nvda_hedged_put.json, the payoff tracker's weeks): a failed run leaves the orders, the book, the marks and the old file
 # as they were.
 on:
   schedule:
@@ -64,20 +65,22 @@ jobs:
           LSEG_PASSWORD: ${{ secrets.LSEG_PASSWORD }}
         run: python nvda_vol_tracker.py ${{ github.event.schedule == '45 10 * * 2-6' && '--retry' || '' }}
 
-      - name: Commit docs/data/nvda_vol_tracker.json
+      - name: Commit the tracker files
         env:
           AS_OF: ${{ steps.track.outputs.as_of }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          if [ -f docs/data/nvda_vol_tracker.json ]; then git add -- docs/data/nvda_vol_tracker.json; fi
+          for f in docs/data/nvda_vol_tracker.json docs/data/nvda_hedged_put.json; do
+            if [ -f "$f" ]; then git add -- "$f"; fi
+          done
           if git diff --cached --quiet; then
-            echo "docs/data/nvda_vol_tracker.json is unchanged"
+            echo "the tracker files are unchanged"
             exit 0
           fi
-          # only the tracker: stop if anything else is staged
-          if git diff --cached --name-only | grep -v -x 'docs/data/nvda_vol_tracker.json'; then
-            echo "Files other than docs/data/nvda_vol_tracker.json are staged: nothing committed"
+          # only the tracker files: stop if anything else is staged
+          if git diff --cached --name-only | grep -v -x -e 'docs/data/nvda_vol_tracker.json' -e 'docs/data/nvda_hedged_put.json'; then
+            echo "Files other than the two tracker files are staged: nothing committed"
             exit 1
           fi
           git commit -m "NVDA vol tracker through the ${AS_OF} close"

@@ -18,7 +18,7 @@
 (function () {
   "use strict";
 
-  var SRC = "data/nvda_vol_tracker.json";
+  var SRC = "data/nvda_vol_tracker.json", HSRC = "data/nvda_hedged_put.json";
   var SVG = "http://www.w3.org/2000/svg";
   var MINUS = "−";
   var MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -49,6 +49,8 @@
       "font-size:12.5px;line-height:1.45;color:var(--text,#1C2430);white-space:nowrap;display:none;z-index:2}",
     ".vt-tip b{color:var(--heading,#16263F)}",
     ".vt-fail{font-size:13px;color:var(--faint,#5F6878);margin:8px 0 0}",
+    ".vt-h{margin:26px 0 10px;font:600 17px/1.35 var(--serif,Georgia,serif);color:var(--heading,#16263F)}",
+    ".vt-note{font-size:13px;line-height:1.5;color:var(--muted,#4E5868);margin:8px 0 0}",
     "@media (max-width:640px){.vt-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.vt-v{font-size:18px}}"
   ].join("\n");
 
@@ -235,6 +237,127 @@
     });
   }
 
+  // ---- the payoff tracker (config/tc_hedged_put.yaml): one sold put a week, hedged daily and unhedged
+  function usd(x) {
+    var v = Math.round(Math.abs(x)).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+    return (x < 0 ? MINUS : x > 0 ? "+" : "") + "$" + v;
+  }
+  function checkHedged(d) {
+    if (!d || !d.weeks || !d.weeks.length) throw new Error("no weeks");
+    var prev = "";
+    d.weeks.forEach(function (w) {
+      if (typeof w.entry !== "string" || w.entry <= prev || !num(w.hedged) || !num(w.unhedged) || !num(w.bid) ||
+          !num(w.strike) || !num(w.payoff)) throw new Error("week " + w.entry);
+      prev = w.entry;
+    });
+  }
+  function hedgedChart(box, weeks) {
+    var W = Math.max(300, box.clientWidth || 640), narrow = W < 520;
+    var H = narrow ? 230 : 270, m = {l: narrow ? 52 : 62, r: 10, t: 10, b: 28};
+    var pw = W - m.l - m.r, ph = H - m.t - m.b, n = weeks.length, ch = 0, cu = 0, lo = 0, hi = 0;
+    var cum = weeks.map(function (w) {
+      ch += w.hedged; cu += w.unhedged;
+      lo = Math.min(lo, ch, cu); hi = Math.max(hi, ch, cu);
+      return {h: ch, u: cu, w: w};
+    });
+    var span = Math.max(hi - lo, 1), raw = span / 5, mag = Math.pow(10, Math.floor(Math.log(raw) / Math.LN10));
+    var step = [1, 2, 2.5, 5, 10].map(function (f) { return f * mag; }).filter(function (v) { return v >= raw; })[0];
+    var bot = Math.floor(lo / step) * step, top = Math.ceil(hi / step) * step;
+    if (top === bot) top = bot + step;
+    var X = function (j) { return m.l + (n === 1 ? pw / 2 : j * pw / (n - 1)); };
+    var Y = function (v) { return m.t + ph - (v - bot) / (top - bot) * ph; };
+    var id = "vh" + (++uid), last = cum[n - 1];
+    var s = svg("svg", {viewBox: "0 0 " + W + " " + H, width: W, height: H, role: "img", tabindex: "0",
+                        "aria-labelledby": id + "t " + id + "d"});
+    var t = svg("title", {id: id + "t"}); t.textContent = "Cumulative P&L of one sold put a week, hedged and unhedged";
+    s.appendChild(t);
+    var dsc = svg("desc", {id: id + "d"});
+    dsc.textContent = n + " weeks from " + weeks[0].entry + " to " + last.w.entry + ". Cumulative per contract: hedged " +
+      usd(last.h) + ", unhedged " + usd(last.u) + ".";
+    s.appendChild(dsc);
+    for (var v = bot; v <= top + 1e-9; v += step) {
+      s.appendChild(svg("line", {x1: m.l, x2: W - m.r, y1: Y(v), y2: Y(v)},
+        v === 0 ? "stroke:var(--faint,#5F6878);stroke-width:1" : "stroke:var(--line-soft,#EBEEF2)"));
+      var yl = svg("text", {x: m.l - 6, y: Y(v) + 4, "text-anchor": "end"}); yl.textContent = usd(v);
+      s.appendChild(yl);
+    }
+    var lastQ = "", every = narrow ? 2 : 1, q = 0;
+    weeks.forEach(function (w, j) {
+      var mo = +w.entry.slice(5, 7), key = w.entry.slice(0, 4) + "-" + Math.floor((mo - 1) / 3);
+      if (key !== lastQ && (mo - 1) % 3 === 0 && q++ % every === 0) {
+        var xl = svg("text", {x: X(j), y: H - 8, "text-anchor": "middle"});
+        xl.textContent = MONTHS[mo - 1] + " " + w.entry.slice(2, 4);
+        s.appendChild(xl);
+      }
+      lastQ = key;
+    });
+    function path(k) {
+      return cum.map(function (c, j) { return (j ? "L" : "M") + X(j).toFixed(1) + "," + Y(c[k]).toFixed(1); }).join("");
+    }
+    s.appendChild(svg("path", {d: path("u")}, "fill:none;stroke:" + RV_C + ";stroke-width:1.6;stroke-linejoin:round"));
+    s.appendChild(svg("path", {d: path("h")}, "fill:none;stroke:" + IV_C + ";stroke-width:1.8;stroke-linejoin:round"));
+    var cross = svg("line", {x1: 0, x2: 0, y1: m.t, y2: m.t + ph}, "stroke:var(--faint,#5F6878);stroke-width:1;display:none");
+    s.appendChild(cross);
+    var wrap = el("div", "vt-chart"), tip = el("div", "vt-tip");
+    wrap.appendChild(s); wrap.appendChild(tip);
+    function show(clientX) {
+      var rect = s.getBoundingClientRect(), x = (clientX - rect.left) * W / rect.width;
+      var j = Math.max(0, Math.min(n - 1, Math.round((x - m.l) / pw * (n - 1)))), c = cum[j], w = c.w;
+      cross.setAttribute("x1", X(j)); cross.setAttribute("x2", X(j)); cross.style.display = "";
+      tip.innerHTML = "";
+      tip.appendChild(el("b", null, "Week of " + longDate(w.entry)));
+      tip.appendChild(el("div", null, "Put " + w.strike + ", sold at $" + w.bid.toFixed(2) + "; payoff " + usd(-w.payoff)));
+      tip.appendChild(el("div", null, "Hedged " + usd(w.hedged) + ", unhedged " + usd(w.unhedged)));
+      tip.appendChild(el("div", null, "Cumulative: hedged " + usd(c.h) + ", unhedged " + usd(c.u)));
+      tip.style.display = "block";
+      var px = X(j) * rect.width / W, tw = tip.offsetWidth;
+      tip.style.left = Math.max(0, Math.min(rect.width - tw, px + 12 > rect.width - tw ? px - tw - 12 : px + 12)) + "px";
+    }
+    function hide() { tip.style.display = "none"; cross.style.display = "none"; }
+    s.addEventListener("mousemove", function (e) { show(e.clientX); });
+    s.addEventListener("mouseleave", hide);
+    s.addEventListener("touchstart", function (e) { if (e.touches[0]) show(e.touches[0].clientX); }, {passive: true});
+    s.addEventListener("touchmove", function (e) { if (e.touches[0]) show(e.touches[0].clientX); }, {passive: true});
+    s.addEventListener("touchend", hide);
+    s.addEventListener("blur", hide);
+    return wrap;
+  }
+  function renderHedged(host, d) {
+    var weeks = d.weeks, n = weeks.length, ch = 0, cu = 0, up = 0, left = 0, k;
+    weeks.forEach(function (w) { ch += w.hedged; cu += w.unhedged; if (w.hedged > 0) up++; });
+    for (k in (d.left_out && d.left_out.counts) || {}) if (d.left_out.counts.hasOwnProperty(k)) left += d.left_out.counts[k];
+    host.appendChild(el("h4", "vt-h", "Payoff tracker: one sold put a week (about 20% put), hedged daily vs unhedged"));
+    var st = el("div", "vt-stats");
+    st.appendChild(stat("Cumulative hedged", usd(ch), "per contract"));
+    st.appendChild(stat("Cumulative unhedged", usd(cu), "per contract"));
+    st.appendChild(stat("Weeks counted", String(n), left ? left + " left out" : "none left out"));
+    st.appendChild(stat("Hedged weeks above 0", Math.round(up / n * 100) + "%", up + " of " + n));
+    host.appendChild(st);
+    var lg = el("div", "vt-legend");
+    [[IV_C, "Hedged daily"], [RV_C, "Unhedged"], [ATM_C, "Zero"]].forEach(function (x) {
+      var sp = el("span"), sw = el("i");
+      sw.style.background = x[0];
+      if (x[0] === ATM_C) sw.style.height = "1px";
+      sp.appendChild(sw); sp.appendChild(document.createTextNode(x[1])); lg.appendChild(sp);
+    });
+    host.appendChild(lg);
+    var holder = el("div");
+    host.appendChild(holder);
+    function draw() { holder.innerHTML = ""; holder.appendChild(hedgedChart(holder, weeks)); }
+    draw();
+    var o = d.open;
+    if (o && num(o.mark_hedged) && num(o.mark_unhedged)) {
+      host.appendChild(el("p", "vt-note", "Open week of " + longDate(o.entry) + " (put " + o.strike + ", sold at $" +
+        o.bid.toFixed(2) + "): marked at the " + longDate(o.as_of) + " close, hedged " + usd(o.mark_hedged) +
+        ", unhedged " + usd(o.mark_unhedged) + "; not counted until its expiry."));
+    }
+    var w0 = holder.clientWidth, timer;
+    window.addEventListener("resize", function () {
+      clearTimeout(timer);
+      timer = setTimeout(function () { if (holder.clientWidth !== w0) { w0 = holder.clientWidth; draw(); } }, 150);
+    });
+  }
+
   // LSEG quotes implied volatility on calendar days (T = days / 365); the realized line is on trading sessions (252 a
   // year). Both implied volatilities (iv, iv_put20: same expiry) go on the trading-day basis before anything is
   // compared: iv x sqrt((D / 365) / (h / 252)), D
@@ -274,6 +397,17 @@
         check(d);
         toTradingDays(d.rows);
         Array.prototype.forEach.call(nodes, function (n) { render(n, d); });
+        return fetch(HSRC, {cache: "no-store"})
+          .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
+          .then(function (h) {
+            checkHedged(h);
+            Array.prototype.forEach.call(nodes, function (n) { renderHedged(n.querySelector(".vt-w") || n, h); });
+          })
+          .catch(function (e) {
+            Array.prototype.forEach.call(nodes, function (n) {
+              n.appendChild(el("p", "vt-fail", "The payoff tracker's file could not be loaded (" + e.message + ")."));
+            });
+          });
       })
       .catch(function (e) {
         Array.prototype.forEach.call(nodes, function (n) {
