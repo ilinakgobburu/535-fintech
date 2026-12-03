@@ -112,17 +112,26 @@ class FakeLSEG:
     calls and 0.52 for puts on every session, except the holes set in `missing`. Expired options listed in `lag` answer
     only under their live RIC."""
 
-    def __init__(self, days, missing=(), lag=(), today=D(2026, 12, 1)):
+    def __init__(self, days, missing=(), lag=(), today=D(2026, 12, 1), split=None):
         rng = np.random.default_rng(7)
         px = 180 * np.exp(np.cumsum(rng.normal(0, 0.02, len(days))))
-        self.px = pd.Series(px, index=pd.DatetimeIndex(days))
+        self.px = pd.Series(px, index=pd.DatetimeIndex(days))           # split-adjusted (LSEG's CCH series)
+        self.split = split                                              # (first session after it, factor)
         self.missing, self.lag, self.today, self.asked = set(missing), set(lag), today, []
+
+    def traded(self):
+        """The closes as traded: before a split, `factor` times the adjusted ones."""
+        if not self.split:
+            return self.px
+        d0, f = self.split
+        return pd.Series([v * (f if t.date() < d0 else 1) for t, v in self.px.items()], index=self.px.index)
 
     def __call__(self, universe, fields, interval, start, end, adjustments=None):
         self.asked.append(universe)
         s, e = pd.Timestamp(start), pd.Timestamp(end)
         if universe == "NVDA.O":
-            x = self.px[(self.px.index >= s) & (self.px.index <= e)]
+            src = self.px if "CCH" in (adjustments or []) else self.traded()
+            x = src[(src.index >= s) & (src.index <= e)]
             return pd.DataFrame({"TRDPRC_1": x})
         exp, k, cp, expired = self.parse(universe)
         if exp is None or abs(k / 5 - round(k / 5)) > 1e-9:          # only $5 strikes listed here
@@ -332,3 +341,88 @@ def test_check_rows_validates_the_sold_put_fields():
     assert VT.check_rows([dict(ok, iv_put20=95.0)])                       # a percent
     assert VT.check_rows([dict(ok, put_strike=170.0)])                    # above the money
     assert VT.check_rows([dict(ok, iv=None)])                             # placed from no at-the-money iv
+
+
+# ------------------------------------------------------------------ split-adjusted realized volatility (2026-12-03)
+def test_realized_reads_split_adjusted_closes_across_a_split(days):
+    split = (D(2026, 9, 14), 10.0)                     # a 10-for-1 inside the first rows' 21-day windows
+    fake = FakeLSEG(days, split=split)
+    rows, what = run(fake, start=D(2026, 9, 21))
+    assert rows and "stopped" not in what and VT.check_rows(rows) == []
+    for r in rows[:8]:
+        d = pd.Timestamp(r["date"])
+        want = VT.rv21(list(fake.px[fake.px.index <= d].to_numpy()))
+        assert r["rv21"] == pytest.approx(want, abs=1e-6) and r["rv21"] < 1.5
+        assert r["close"] == pytest.approx(float(fake.traded()[d]), abs=1e-4)   # the strike's close: as traded
+    assert abs(rows[0]["strike"] - rows[0]["close"]) <= 2.5 + 1e-9
+
+
+def test_without_the_adjustment_the_split_would_be_refused(days, monkeypatch):
+    fake = FakeLSEG(days, split=(D(2026, 9, 14), 10.0))
+    monkeypatch.setattr(O, "SPLIT_ADJUSTED", ["exchangeCorrection"])          # the old request, no CCH
+    with pytest.raises(SystemExit, match="rv21"):
+        run(fake, start=D(2026, 9, 21))
+
+
+def test_split_problem():
+    idx = [D(2026, 9, 10) + dt.timedelta(days=i) for i in range(6)]
+    adj = pd.Series([10.0, 11, 12, 13, 14, 15], index=idx)
+    px = pd.Series([100.0, 110, 120, 13, 14, 15], index=idx)
+    assert O.split_problem(px, adj) is None
+    assert O.split_problem(px.iloc[1:], adj) is None and O.split_problem(px, adj.iloc[1:]) is None   # a lost start
+    assert "latest" in O.split_problem(px * 2, adj)
+    assert "step down" in O.split_problem(pd.Series([100.0, 11, 120, 13, 14, 15], index=idx), adj)
+    assert "cover" in O.split_problem(px, adj.drop(idx[3]))
+
+
+# ------------------------------------------------------------------ the one-off refill of holes (2026-12-03)
+def test_refill_fills_only_the_holes_and_leaves_every_other_field(days):
+    holes = {D(2026, 10, 13), D(2026, 11, 3)}
+    fake = FakeLSEG(days, missing=holes)
+    rows, _ = run(fake)
+    hole_rows = [r for r in rows if r["iv"] is None]
+    assert {r["date"] for r in hole_rows} == {d.isoformat() for d in holes}
+    put_only = next(i for i, r in enumerate(rows) if r["date"] == "2026-10-20")
+    rows[put_only] = dict(rows[put_only], put_strike=None, iv_put20=None)   # a put-only hole
+    fake.missing = set()                                                      # LSEG serves them now
+    fake.asked.clear()
+    out, rep = O.refill_holes(O.Pull(500, get_history=fake, sleep=lambda s: None), rows, D(2026, 12, 1))
+    assert sorted(rep["atm_filled"]) == sorted(d.isoformat() for d in holes)
+    assert sorted(rep["put_filled"]) == sorted([d.isoformat() for d in holes] + ["2026-10-20"])
+    assert rep["still_null"] == [] and rep["holes"] == 3 and rep["stopped"] is None
+    for a, b in zip(rows, out):
+        changed = {k for k in set(a) | set(b) if a.get(k) != b.get(k)}
+        if a["date"] in rep["atm_filled"] or a["date"] == "2026-10-20":
+            assert changed <= set(O.HOLE_FIELDS) and b["iv"] is not None and b["iv_put20"] is not None
+            assert list(b)[:len(a)] == list(a)                                # the keys keep their order
+        else:
+            assert a == b
+    assert all(x != "NVDA.O" for x in fake.asked)                             # closes are not asked again
+    assert VT.check_rows(out) == []
+
+
+def test_refill_reports_what_stays_null(days):
+    fake = FakeLSEG(days, missing={D(2026, 10, 13)})
+    rows, _ = run(fake)
+    out, rep = O.refill_holes(O.Pull(500, get_history=fake, sleep=lambda s: None), rows, D(2026, 12, 1))
+    assert out == rows and rep["atm_filled"] == [] and rep["still_null"] == [{"date": "2026-10-13", "missing": "iv"}]
+
+
+def test_refill_from_the_command_line_keeps_as_of_and_definition(tmp_path, days, monkeypatch):
+    import types
+    fake = FakeLSEG(days, missing={D(2026, 10, 13)})
+    rows, _ = run(fake)
+    path = tmp_path / "t.json"
+    path.write_text(json.dumps({"as_of": "2026-11-30", "definition": {"old": "kept"}, "rows": rows}))
+    fake.missing = set()
+    monkeypatch.setattr(O, "ld", types.SimpleNamespace(get_history=fake))
+    monkeypatch.setattr(O.time, "sleep", lambda s: None)
+    monkeypatch.setattr(O, "now_ny", lambda: dt.datetime(2026, 12, 3, 12, 30))
+    monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
+    monkeypatch.setitem(sys.modules, "lseg_login", types.SimpleNamespace(
+        open_session=lambda take_over=True: types.SimpleNamespace(close=lambda: None)))
+    assert O.main(["--refill-holes", "--out", str(path)]) == 0
+    data = json.loads(path.read_text())
+    assert data["as_of"] == "2026-11-30" and data["definition"] == {"old": "kept"}
+    assert next(r for r in data["rows"] if r["date"] == "2026-10-13")["iv"] is not None
+    assert [r for r in data["rows"] if r["date"] != "2026-10-13"] == [r for r in rows if r["date"] != "2026-10-13"]

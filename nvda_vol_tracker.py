@@ -71,8 +71,8 @@ RECENT = 2               # the latest sessions whose missing implied volatility 
 DEFINITION = {
     "implied": "LSEG's implied volatility (IMP_VOLT) of NVDA's at-the-money call and put at the close, averaged: the "
                "first weekly expiry at least 4 calendar days after the session, the listed strike nearest the close",
-    "realized": "the sample standard deviation of NVDA's last 21 daily log returns (unadjusted closes), times "
-                "sqrt(252)",
+    "realized": "the sample standard deviation of NVDA's last 21 daily log returns, times sqrt(252), from LSEG's "
+                "split-adjusted closes (the at-the-money and sold-put strikes use the unadjusted session close)",
     "sold_put": "iv_put20: LSEG's IMP_VOLT of the same expiry's put at put_strike, the listed strike nearest K* = S x "
                 "exp(-0.8416 x iv x sqrt(T) - iv^2 x T / 2), T = calendar days to the expiry / 365: the put with "
                 "N(-d2) = 0.20 at the at-the-money iv (config/tc_put_skew.yaml)",
@@ -174,13 +174,33 @@ def frame(df) -> pd.DataFrame:
     return df[~df.index.duplicated(keep="first")].sort_index()
 
 
-def closes(p: Pull, start: dt.date, end: dt.date) -> pd.Series:
+SPLIT_ADJUSTED = ["exchangeCorrection", "CCH"]   # CCH: LSEG's capital-change (split) adjustment
+
+
+def closes(p: Pull, start: dt.date, end: dt.date, adjusted: bool = False) -> pd.Series:
+    """NVDA's closes: as traded (the strikes are placed from these), or with `adjusted` split-adjusted by LSEG (CCH),
+    for realized volatility, so a 21-day window across a split (NVDA's 10-for-1 of 2024-06-10) reads no jump."""
     df = p.history(universe=STOCK, fields=["TRDPRC_1"], interval="daily", start=str(start), end=str(end),
-                   adjustments=["exchangeCorrection"])
+                   adjustments=SPLIT_ADJUSTED if adjusted else ["exchangeCorrection"])
     if df is None or df.empty or "TRDPRC_1" not in df:
-        raise Stop(f"LSEG returned no closes for {STOCK}")
+        raise Stop(f"LSEG returned no {'split-adjusted ' if adjusted else ''}closes for {STOCK}")
     s = pd.to_numeric(df["TRDPRC_1"], errors="coerce").dropna()
     return pd.Series(s.to_numpy(float), index=[d.date() for d in s.index])
+
+
+def split_problem(px: pd.Series, adj: pd.Series) -> str | None:
+    """Why the split-adjusted closes cannot be used beside the unadjusted ones (None when they can): they must cover
+    the same sessions, agree at the latest one (LSEG adjusts the past to the present), and differ elsewhere only by a
+    factor of at least 1 that never rises going forward (a split divides the earlier closes)."""
+    common = [d for d in px.index if d in adj.index]
+    if not set(px.index[1:]) <= set(adj.index) or not set(adj.index[1:]) <= set(px.index):
+        return "the split-adjusted closes do not cover the unadjusted closes' sessions"   # (either may lack its start)
+    f = [px[d] / adj[d] for d in common]
+    if abs(f[-1] - 1) > 1e-6:
+        return f"the latest session's split factor is {f[-1]:.6f}, not 1"
+    if any(x < 1 - 1e-6 for x in f) or any(b > a * (1 + 1e-6) for a, b in zip(f, f[1:])):
+        return "the split factors are not a step down to 1"
+    return None
 
 
 class Options:
@@ -214,15 +234,9 @@ class Options:
         return pd.Series(dtype=float) if listed else None
 
 
-def row_for(d: dt.date, px: pd.Series, opts: Options, group: list[dt.date]) -> dict:
-    """Session D's row; NotFinal is the caller's to decide (an older hole is recorded with implied null)."""
-    hist = px[px.index <= d]
-    close = float(hist.iloc[-1])
-    e = VT.expiry_for(d)
-    row = {"date": d.isoformat(), "close": round(close, 4), "rv21": None, "expiry": e.isoformat(), "strike": None,
-           "iv_call": None, "iv_put": None, "iv": None, "put_strike": None, "iv_put20": None}
-    rv = VT.rv21(list(hist.to_numpy(float)))
-    row["rv21"] = None if rv is None else round(rv, 6)
+def atm_for(d: dt.date, e: dt.date, close: float, opts: Options, group: list[dt.date]) -> dict | None:
+    """Session D's at-the-money fields (strike, iv_call, iv_put, iv, and one_side when one side alone is served) for
+    expiry E, from the listed strike nearest the unadjusted close; None when no candidate has a D value."""
     for k in VT.strike_candidates(close):
         c = opts.iv(e, k, "C", group[0], group[-1])
         if c is None:                      # not listed: the next candidate
@@ -233,12 +247,30 @@ def row_for(d: dt.date, px: pd.Series, opts: Options, group: list[dt.date]) -> d
         iv, side = VT.implied(ivc, ivp)
         if iv is None:
             continue
-        row.update(strike=k, iv_call=None if ivc is None else round(ivc, 6),
-                   iv_put=None if ivp is None else round(ivp, 6), iv=round(iv, 6))
+        out = {"strike": k, "iv_call": None if ivc is None else round(ivc, 6),
+               "iv_put": None if ivp is None else round(ivp, 6), "iv": round(iv, 6)}
         if side:
-            row["one_side"] = side
-        return put20(row, opts, group)
-    return row
+            out["one_side"] = side
+        return out
+    return None
+
+
+def row_for(d: dt.date, px: pd.Series, opts: Options, group: list[dt.date], adj: pd.Series | None = None) -> dict:
+    """Session D's row; NotFinal is the caller's to decide (an older hole is recorded with implied null). Realized
+    volatility reads the split-adjusted closes `adj` (the unadjusted ones when not given); the strikes, the close."""
+    hist = px[px.index <= d]
+    close = float(hist.iloc[-1])
+    e = VT.expiry_for(d)
+    row = {"date": d.isoformat(), "close": round(close, 4), "rv21": None, "expiry": e.isoformat(), "strike": None,
+           "iv_call": None, "iv_put": None, "iv": None, "put_strike": None, "iv_put20": None}
+    base = hist if adj is None else adj[adj.index <= d]
+    rv = VT.rv21(list(base.to_numpy(float)))
+    row["rv21"] = None if rv is None else round(rv, 6)
+    atm = atm_for(d, e, close, opts, group)
+    if atm is None:
+        return row
+    row.update(atm)
+    return put20(row, opts, group)
 
 
 def put20(row: dict, opts: Options, group: list[dt.date]) -> dict:
@@ -366,6 +398,59 @@ def write_json(path: Path, data: dict) -> None:
     os.replace(tmp, path)
 
 
+HOLE_FIELDS = ("strike", "iv_call", "iv_put", "iv", "one_side", "put_strike", "iv_put20")
+
+
+def holes(rows: list[dict]) -> list[int]:
+    """Rows recorded without the at-the-money iv, or with it but without the sold put's iv_put20."""
+    return [i for i, r in enumerate(rows) if r.get("iv") is None or ("put_strike" in r and r.get("iv_put20") is None)]
+
+
+def refill_holes(p: Pull, rows: list[dict], today: dt.date) -> tuple[list[dict], dict]:
+    """A one-off: re-ask (from LEAD before each session, as every option request now does) the options of the rows
+    holes() finds, and fill only their HOLE_FIELDS in place; every other row and field stays as it is. A row whose
+    at-the-money iv is filled also gets its sold put, placed from that iv as the nightly run does. A stop keeps what is
+    done."""
+    idx = holes(rows)
+    groups: dict[str, list[int]] = {}
+    for i in idx:
+        groups.setdefault(rows[i]["expiry"], []).append(i)
+    opts, out = Options(p, today), [dict(r) for r in rows]
+    report = {"holes": len(idx), "atm_filled": [], "put_filled": [], "still_null": [], "stopped": None}
+    try:
+        for e in sorted(groups):
+            g = groups[e]
+            dates = sorted(dt.date.fromisoformat(rows[i]["date"]) for i in g)
+            for i in g:
+                r, new = rows[i], dict(rows[i])
+                d = dt.date.fromisoformat(r["date"])
+                if r.get("iv") is None:
+                    atm = atm_for(d, dt.date.fromisoformat(e), r["close"], opts, dates)
+                    if atm:
+                        new.update(atm)
+                        report["atm_filled"].append(r["date"])
+                if new.get("iv") is not None and new.get("iv_put20") is None:
+                    pt = put20(new, opts, dates)
+                    new["put_strike"], new["iv_put20"] = pt["put_strike"], pt["iv_put20"]
+                    if pt["iv_put20"] is not None:
+                        report["put_filled"].append(r["date"])
+                if new.get("iv") is None or new.get("iv_put20") is None:
+                    report["still_null"].append({"date": r["date"], "missing": "iv" if new.get("iv") is None
+                                                 else "iv_put20"})
+                out[i] = new
+    except Stop as exc:
+        report["stopped"] = str(exc)
+    bad = VT.check_rows(out)
+    if bad:
+        sys.exit(f"the refilled rows are malformed ({'; '.join(bad[:3])}): nothing written.")
+    for i, (a, b) in enumerate(zip(rows, out)):
+        changed = {k for k in set(a) | set(b) if a.get(k) != b.get(k)}
+        if changed and (i not in idx or not changed <= set(HOLE_FIELDS)):
+            sys.exit(f"refill would change {sorted(changed)} on {a['date']}: nothing written.")
+    report["requests"] = p.attempts
+    return out, report
+
+
 def read_rows(path: Path) -> list[dict]:
     if not path.exists():
         return []
@@ -393,6 +478,10 @@ def fill(p: Pull, rows: list[dict], today: dt.date, now: dt.datetime, start: dt.
     `end` (a laptop fill of an older stretch into its own file) stops at that session."""
     begin = dt.date.fromisoformat(rows[-1]["date"]) if rows else start
     px = closes(p, begin - dt.timedelta(days=60), today)
+    adj = closes(p, begin - dt.timedelta(days=60), today, adjusted=True)
+    why = split_problem(px, adj)
+    if why:
+        raise Stop(f"{why}: no session added")
     final = [d for d in px.index if d < today or (d == today and now.time() >= FINAL_AFTER)]
     todo = [d for d in VT.missing_sessions(final, rows, start) if end is None or d <= end]
     if not todo:
@@ -406,7 +495,7 @@ def fill(p: Pull, rows: list[dict], today: dt.date, now: dt.datetime, start: dt.
         for e in sorted(groups):
             g = groups[e]
             for d in g:
-                r = row_for(d, px, opts, g)
+                r = row_for(d, px, opts, g, adj)
                 if r["iv"] is None and d in recent:
                     raise NotFinal(f"{d}: no implied volatility on LSEG yet for the {e} expiry")
                 new.append(r)
@@ -432,6 +521,9 @@ def main(argv=None) -> int:
     ap.add_argument("--hedged-out", type=Path, default=HEDGED_OUT, help="the payoff tracker's file")
     ap.add_argument("--hedged-only", action="store_true",
                     help="only the payoff tracker, from the tracker file at --out as it stands (no new sessions)")
+    ap.add_argument("--refill-holes", action="store_true",
+                    help="a one-off: re-ask the options of rows recorded without iv or iv_put20 and fill only those "
+                         "fields, in place; the file's other rows, fields, as_of and definition are kept")
     ap.add_argument("--add-put", action="store_true",
                     help="a one-off: add the sold-put fields to the file's rows that have none (no new sessions)")
     a = ap.parse_args(argv)
@@ -445,6 +537,15 @@ def main(argv=None) -> int:
     session = open_session(take_over=False)
     try:
         pull = Pull(a.max_attempts)
+        if a.refill_holes:
+            out, rep = refill_holes(pull, rows, now.date())
+            print(json.dumps(rep, indent=1))
+            if not a.dry_run and out != rows:
+                data = json.loads(a.out.read_text())
+                write_json(a.out, dict(data, rows=out))
+                print(f"wrote {a.out}: {len(rep['atm_filled'])} at-the-money and {len(rep['put_filled'])} sold-put "
+                      f"values filled")
+            return 0
         if a.hedged_only:
             out, what = rows, "tracker rows unchanged"
         elif a.add_put:
