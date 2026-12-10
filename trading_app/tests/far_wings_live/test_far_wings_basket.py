@@ -355,6 +355,44 @@ def test_one_names_chain_not_final_at_22_is_decided_at_the_retry_while_the_other
     assert fake.requests == []
 
 
+def test_a_second_main_run_decides_only_the_names_the_first_did_not(env, capsys):
+    # 2026-12-10: her Mac starts the workflow at 22:10 as well as GitHub's 22:00 schedule. The 22:00 run, on time,
+    # left AAPL (its chain part-way through D); the 22:10 run decides AAPL alone, strictly like any main run, and
+    # leaves NVDA's and BRK B's orders as written
+    env["track"]("NVDA", "AAPL", "BRK B")
+    fake = FakeBasket(ENTRY, ["NVDA", "AAPL", "BRK B"])
+    full = dict(fake.options)
+    hole = stale_strike(fake, "AAPL")
+    env["use"](fake)
+    assert O.main([]) == 0
+    first = orders_file(env)
+    assert list(by_name(first)) == ["NVDA", "BRK B"]
+    # 22:10, AAPL's D row still missing: AAPL waits for the retry again, nothing written, green
+    second = env["use"](fake, now=dt.datetime(2026, 11, 23, 22, 10))
+    fake.requests.clear()
+    capsys.readouterr()
+    before = (env["root"] / "mkt" / "open_orders.json").read_bytes()
+    assert O.main([]) == 0
+    out = capsys.readouterr().out
+    assert "Second run: NVDA, BRK B already written for 2026-11-24 from 2026-11-23's close; this run decides AAPL." in out
+    assert second.asked("NVDA") == [] and second.asked("BRK B") == [] and second.asked("AAPL")
+    assert "Tonight by name: 0 decided; written by an earlier run: NVDA, BRK B; left for the 01:00 retry: AAPL" in out
+    assert ("Second run: nothing more could be decided (see above): the earlier run's orders stand, nothing "
+            "written.") in out
+    assert (env["root"] / "mkt" / "open_orders.json").read_bytes() == before
+    # 22:20, AAPL's D row in: AAPL decided and written beside the others, which stay as written
+    fake.options[hole] = full[hole]
+    env["use"](fake, now=dt.datetime(2026, 11, 23, 22, 20))
+    fake.requests.clear()
+    assert O.main([]) == 0
+    got = orders_file(env)
+    assert list(by_name(got)) == ["NVDA", "AAPL", "BRK B"]
+    assert by_name(got)["NVDA"] == by_name(first)["NVDA"] and by_name(got)["BRK B"] == by_name(first)["BRK B"]
+    assert [o["id"] for o in by_name(got)["AAPL"]] == ["aapl-fw-put-2026-11-23", "aapl-fw-call-2026-11-23"]
+    assert_legal(got)
+    assert set(ledger_file(env)["names"]) == {"NVDA", "AAPL", "BRK B"}
+
+
 @pytest.mark.parametrize("holds", [False, True])
 def test_a_name_still_not_final_at_the_retry_is_skipped_and_the_retry_goes_red(env, capsys, holds):
     # whether or not AAPL holds positions, the retry is the last run before the open: its entry (or its hedge) is

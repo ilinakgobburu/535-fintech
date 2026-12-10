@@ -34,7 +34,7 @@ def test_the_far_wing_action():
                      if "pip install" in s.get("run", ""))
     assert set(pip.split()) == set(wheel_pip.split()) | {"scikit-learn==1.5.1"}
     run = next(s for s in job["steps"] if s.get("id") == "orders")
-    # only the second schedule passes --retry; the first and the Run button decide afresh
+    # only the second schedule passes --retry; the first, the Run button and her Mac's 22:10 dispatch run in main mode
     assert run["run"] == "python far_wings_orders.py ${{ github.event.schedule == '0 6 * * 2-6' && '--retry' || '' }}"
     assert set(run["env"]) == {"PYTHONWARNINGS", "LSEG_APP_KEY", "LSEG_USERNAME", "LSEG_PASSWORD"}
     commit = next(s for s in job["steps"] if s.get("name") == "Commit mkt/open_orders.json and the ledger")
@@ -57,11 +57,16 @@ def test_a_name_stopped_or_skipped_at_the_retry_turns_the_run_red_after_the_comm
     names = [s.get("name") for s in steps]
     last = steps[-1]
     assert names.index("Commit mkt/open_orders.json and the ledger") == len(steps) - 2
-    assert last["if"] == "steps.orders.outputs.stopped != '' || steps.orders.outputs.skipped != ''"
+    # and for an entry night no run decided (lost=, 2026-12-10: a run GitHub delayed past the next close passed over
+    # it green)
+    assert last["if"] == ("steps.orders.outputs.stopped != '' || steps.orders.outputs.skipped != '' || "
+                          "steps.orders.outputs.lost != ''")
     assert last["env"] == {"STOPPED": "${{ steps.orders.outputs.stopped }}",
-                           "SKIPPED": "${{ steps.orders.outputs.skipped }}"}
-    assert last["run"].strip().endswith("exit 1") and last["run"].count("::error::") == 2
+                           "SKIPPED": "${{ steps.orders.outputs.skipped }}",
+                           "LOST": "${{ steps.orders.outputs.lost }}"}
+    assert last["run"].strip().endswith("exit 1") and last["run"].count("::error::") == 3
     assert 'if [ -n "${STOPPED}" ]' in last["run"] and 'if [ -n "${SKIPPED}" ]' in last["run"]
+    assert 'if [ -n "${LOST}" ]' in last["run"]
 
 
 def test_it_is_the_only_scheduled_writer_and_every_writer_shares_the_group():

@@ -53,6 +53,14 @@ orders stand (and, on the first-entry night, that the first entry stands). The r
 last session before the day it runs on (far_wings_live.retry_dates): a retry GitHub delays past that day's close
 (13:00 on an early close) retries that night, which is then late, and leaves the new close to the 22:00 run.
 
+HER MAC'S DISPATCH AND A LOST ENTRY. Since late November GitHub has started the 22:00 run 8 to 24 hours late, so her
+Mac also starts this workflow at 22:10 New York each weeknight (a LaunchAgent, local.far-wings-dispatch, that runs `gh
+workflow run`; the Mac itself asks LSEG nothing). A main run before the open that finds some names already written
+from D's close (the second of the dispatched run and the scheduled one) decides only the others, as the retry does;
+one that finds every name written has nothing to do and asks LSEG nothing. A run that finds an entry night between
+the ledger's last night and D that no run decided says the entry was lost (missed_entries) and ends red (lost= in
+GITHUB_OUTPUT): a run GitHub delays past the next close decides that close, and would otherwise end green.
+
 THE ONE-OFF FIRST ENTRY (config/far_wings_live.yaml's first_entry, her answer "Tomorrow (Wednesday)"): 2026-11-17's
 close is an entry night once, into the 2026-12-18 expiry, orders for 2026-11-18, its chain banded on the closes of
 2026-11-10 to 2026-11-17 (far_wings_live.night_of). The run that writes that night records in the ledger every name
@@ -475,6 +483,37 @@ def already_written(who: str, day, for_day, done: dict, ledger) -> str:
     return line
 
 
+def missed_entries(ledger, day, first) -> list[dt.date]:
+    """
+    Entry nights no run decided: the entry sessions after the latest night any name has in the ledger and before D.
+    Each one's cycle entry was lost, since its wings are placed only from the entry session's close, for the session
+    after it. A late run on the entry night itself goes red (late_run), but a 22:00 run GitHub starts after the next
+    close decides that close instead, and a retry delayed past the next midnight retries the night after; both end
+    green, and the entry night is never decided (2026-12-01's night was never decided, and the next run decided
+    2026-12-02's close, green). A run that finds such a night says so, and the workflow's last step turns it red
+    (lost= in GITHUB_OUTPUT), until a run records a later night. Empty when the ledger has no night yet.
+    """
+    nights = [dt.date.fromisoformat(k) for v in ledger["names"].values() for k in v["nights"]]
+    if not nights:
+        return []
+    out, d = [], FW.next_session(max(nights))
+    while d < day:
+        if FW.night_of(d, False, first)["entry"]:
+            out.append(d)
+        d = FW.next_session(d)
+    return out
+
+
+def lost_line(lost: list, for_day, first) -> str:
+    """What a run says about the entry nights missed_entries found."""
+    said = "; ".join(f"{d} (orders for {FW.next_session(d)}, expiry {FW.night_of(d, False, first)['expiry']})"
+                     for d in lost)
+    e, x = FW.next_entry(for_day)
+    return (f"LOST ENTRY: no run decided the close of {said}, an entry night, so that cycle's wings were never placed "
+            f"and are not placed later (an entry is placed only from the entry session's close). The next entry is "
+            f"{e}, for the {x} expiry. The Action ends red after this run.")
+
+
 def late_run(day, for_day, now, tonight, *, done, tradable, books, ledger) -> str:
     """
     Why a run whose orders' session (`for_day`) had already opened at `now` (FW.session_open) writes nothing, and what
@@ -605,10 +644,30 @@ def main(argv=None) -> int:
     # what the ledger shows was already written from D's close, name by name, keyed on D alone: the retry decides only
     # the others, and a late run of either kind says what stands (and has nothing to do when every name was written)
     done = {n["ticker"]: FW.decided_from(FW.name_ledger(ledger, n["ticker"]), day) for n in tradable}
+    # an entry night between the ledger's last night and D that no run decided: lost, and said before anything else,
+    # so the run goes red even when it then has nothing to do
+    lost = missed_entries(ledger, day, FW.first_entry(cfg)) if not args.as_of else []
+    if lost:
+        print(lost_line(lost, for_day, FW.first_entry(cfg)))
+        if not args.dry_run and os.environ.get("GITHUB_OUTPUT"):
+            with open(os.environ["GITHUB_OUTPUT"], "a") as f:
+                f.write(f"lost={', '.join(d.isoformat() for d in lost)}\n")
     too_late = not args.as_of and not args.dry_run and FW.session_open(for_day, now)
     if too_late and not args.retry and done and all(done.values()):
         print(already_written(f"Late run ({now:%Y-%m-%d %H:%M} New York time)", day, for_day, done, ledger))
         return 0
+    # A second main run of the night before the open: GitHub starts the 22:00 run hours late, so her Mac also starts
+    # this workflow at 22:10 (local.far-wings-dispatch), and whichever main run comes second finds the first's orders
+    # from D's close in the ledger. Like the retry, it decides only the names not written yet, and with every name
+    # written it has nothing to do and asks LSEG nothing (an entry night is some 1,790 requests).
+    second = not (args.retry or args.dry_run or args.as_of or too_late) and any(done.values())
+    if second:
+        if all(done.values()):
+            print(already_written("Second run", day, for_day, done, ledger))
+            return 0
+        print(f"Second run: {', '.join(t for t, d in done.items() if d)} already written for {for_day} from {day}'s "
+              f"close; this run decides {', '.join(t for t, d in done.items() if not d)}.")
+        tradable = [n for n in tradable if not done[n["ticker"]]]
     if args.retry:
         if all(done.values()):
             print(already_written("Retry", day, for_day, done, ledger))
@@ -619,7 +678,7 @@ def main(argv=None) -> int:
         else:
             print(f"Retry: nothing was written for {for_day} from {day}'s close yet, so this run decides.")
         tradable = [n for n in tradable if not done[n["ticker"]]]
-    earlier = [t for t, d in done.items() if d] if args.retry else []      # the names this retry leaves as written
+    earlier = [t for t, d in done.items() if d] if args.retry or second else []   # the names this run leaves as written
     first = FW.first_entry(cfg)
     tonight = FW.night_of(day, args.force_entry, first)
     print(f"Quotes from the close of {day}, orders for {for_day}: "
@@ -721,9 +780,11 @@ def _tonight(args, cfg, day, for_day, tonight, written, books, tradable, tickers
              done) -> int:
     """
     Each name in turn, then the one file: what was decided, what waits for the retry, what was skipped. `earlier`
-    are the names the 22:00 run already decided (the retry leaves their orders as written); `done` what the ledger
-    shows written from D's close for every tradable name (for a late run's log).
+    are the names an earlier run of the night already decided (the retry, or a second main run, leaves their orders
+    as written); `done` what the ledger shows written from D's close for every tradable name (for a late run's log).
     """
+    by = "the 22:00 run" if args.retry else "an earlier run"
+    this = "The retry" if args.retry else "This second run"
     decided, waiting, skipped, lseg = {}, {}, {}, Lseg()
     try:
         for n in tradable:
@@ -776,7 +837,7 @@ def _tonight(args, cfg, day, for_day, tonight, written, books, tradable, tickers
     summary = [f"{len(decided)} decided" + (f" ({', '.join(f'{t} {len(o)}' for t, o in decided.items())})"
                                              if decided else "")]
     if earlier:
-        summary.append(f"written by the 22:00 run: {', '.join(earlier)}")
+        summary.append(f"written by {by}: {', '.join(earlier)}")
     if waiting:
         summary.append(f"left for the 01:00 retry: {', '.join(waiting)}")
     red = "the Action goes red after the commit" if decided else "red"
@@ -792,9 +853,12 @@ def _tonight(args, cfg, day, for_day, tonight, written, books, tradable, tickers
             # skipped or stopped, since its orders for tonight were not written
             problems = {t: skipped.get(t) or stops[t] for t in tickers if t in skipped or t in stops}
             if problems:
-                sys.exit("The retry decided nothing more, and "
+                sys.exit(f"{this} decided nothing more, and "
                          + " ".join(f"{t}: {why}" for t, why in problems.items()))
-            print("Retry: nothing more could be decided (see above): the 22:00 run's orders stand, nothing written.")
+            print("Retry: nothing more could be decided (see above): the 22:00 run's orders stand, nothing written."
+                  if args.retry else
+                  "Second run: nothing more could be decided (see above): the earlier run's orders stand, nothing "
+                  "written.")
             return 0
         # no name could be decided: as the single-name script stopped, red with nothing written
         problems = {**waiting, **skipped, **stops}

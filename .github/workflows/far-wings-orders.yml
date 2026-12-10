@@ -22,7 +22,9 @@ on:
                             # the ledger shows every name already written from that close (then it is green). The
                             # retry always retries the night of the session before the day it runs on, so a delay
                             # past that day's close does not make it decide the new close
-  workflow_dispatch:
+  workflow_dispatch:         # the Run button, and her Mac at 22:10 New York each weeknight (local.far-wings-dispatch):
+                            # since late November GitHub has started the 22:00 run 8 to 24 hours late. Whichever main
+                            # run of a night comes second before the open decides only the names the first did not
 
 concurrency:
   group: mkt-open-orders      # shared with vol-arb-orders.yml and wheel-orders.yml: one writer at a time
@@ -93,15 +95,21 @@ jobs:
       # A name stopped by its own book (another strategy's position on it, a rejected order of its own, a hedge past
       # 40 x its book, positions on a conid Sanji does not track, an unexpected error on its data), or skipped at the
       # 01:00 retry because its LSEG data was still not final (its entry, or its hedge, not written), got no orders
-      # while the others were written and committed above; this step turns the run red so it is seen. The log of
-      # the step before says why.
+      # while the others were written and committed above; or an entry night that no run decided lies between the
+      # ledger's last night and this one (lost=: that cycle's entry was lost, which a run GitHub delayed past the
+      # next close would otherwise pass over green). This step turns the run red so it is seen. The log of the step
+      # before says why.
       - name: Fail when a name got no orders
-        if: steps.orders.outputs.stopped != '' || steps.orders.outputs.skipped != ''
+        if: steps.orders.outputs.stopped != '' || steps.orders.outputs.skipped != '' || steps.orders.outputs.lost != ''
         env:
           STOPPED: ${{ steps.orders.outputs.stopped }}
           SKIPPED: ${{ steps.orders.outputs.skipped }}
+          LOST: ${{ steps.orders.outputs.lost }}
         run: |
           WHY="see the log of 'Decide the next session's orders' for why"
+          if [ -n "${LOST}" ]; then
+            echo "::error::Entry night ${LOST} was never decided: that cycle's entry was lost. ${WHY}"
+          fi
           if [ -n "${STOPPED}" ]; then
             echo "::error::No orders tonight for ${STOPPED} (stopped): ${WHY}"
           fi

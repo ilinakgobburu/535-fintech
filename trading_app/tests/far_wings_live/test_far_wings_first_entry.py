@@ -467,9 +467,12 @@ def test_a_plain_run_after_the_first_entry_was_written_says_it_stands_and_stays_
     assert files_now(env) == before
 
 
-def test_a_plain_rerun_that_reaches_the_open_after_the_night_was_written_stays_green(env, capsys, monkeypatch):
-    # the retry wrote at 01:00; a plain run starts at 09:29 and decides again (a rerun decides afresh), but the open
-    # comes while it asks LSEG: nothing is written, the retry's orders stand, and the run is green
+def test_a_plain_rerun_before_the_open_after_the_night_was_written_stays_green_and_asks_nothing(env, capsys,
+                                                                                               monkeypatch):
+    # the retry wrote at 01:00; a plain run starts at 09:29. Until 2026-12-10 it decided again (a rerun decided
+    # afresh) until the open came while it asked LSEG; now, like any second main run of the night (her Mac's 22:10
+    # dispatch beside GitHub's 22:00 run), it finds the night written and asks nothing: the retry's orders and the
+    # first entry stand, green
     S.write_json(env["root"] / "price_history.json", nvda_alone())
     env["use"](FakeBasket(FIRST, ["NVDA"]), now=dt.datetime(2026, 11, 18, 1, 0))
     assert O.main(["--retry"]) == 0
@@ -480,10 +483,9 @@ def test_a_plain_rerun_that_reaches_the_open_after_the_night_was_written_stays_g
     capsys.readouterr()
     assert O.main([]) == 0
     out = capsys.readouterr().out
-    assert fake.requests                                            # it asked LSEG before the open came
-    assert ("Late run (2026-11-18 09:30 New York time): the orders for 2026-11-18 from 2026-11-17's close were "
-            "already written (nvda-fw-put-2026-11-17, nvda-fw-call-2026-11-17); nothing to do. The one-off first "
-            "entry stands") in out
+    assert fake.requests == []
+    assert ("Second run: the orders for 2026-11-18 from 2026-11-17's close were already written "
+            "(nvda-fw-put-2026-11-17, nvda-fw-call-2026-11-17); nothing to do. The one-off first entry stands") in out
     assert files_now(env) == before
 
 

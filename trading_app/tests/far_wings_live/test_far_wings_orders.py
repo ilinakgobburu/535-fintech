@@ -601,6 +601,77 @@ def test_the_retry_does_nothing_once_tonights_orders_are_written(env, capsys):
     assert fake.requests == [] and env["sessions"] == []
 
 
+@pytest.mark.parametrize("now", [dt.datetime(2026, 11, 23, 22, 10),     # her Mac's dispatch after an on-time run
+                                 dt.datetime(2026, 11, 24, 6, 0),       # GitHub's 22:00 run, 8 hours late
+                                 dt.datetime(2026, 11, 24, 9, 29)])     # a minute before the open
+def test_a_second_main_run_before_the_open_finds_the_night_written_and_asks_lseg_nothing(env, capsys, now):
+    # 2026-12-10: her Mac starts the workflow at 22:10 because GitHub starts the 22:00 run hours late. Whichever main
+    # run comes second finds the first's orders in the ledger; before, it decided every name again (on an entry night
+    # some 1,790 LSEG requests)
+    env["use"](FakeLSEG(ENTRY))
+    assert O.main([]) == 0
+    before = files_now(env)
+    env["output"].unlink()
+    fake = env["use"](FakeLSEG(ENTRY), now=now)
+    env["sessions"].clear()
+    capsys.readouterr()
+    assert O.main([]) == 0
+    assert ("Second run: the orders for 2026-11-24 from 2026-11-23's close were already written "
+            "(nvda-fw-put-2026-11-23, nvda-fw-call-2026-11-23); nothing to do.") in capsys.readouterr().out
+    assert files_now(env) == before and fake.requests == [] and env["sessions"] == []
+    assert not env["output"].exists()
+
+
+def test_a_dry_run_still_decides_a_night_already_written(env, capsys):
+    env["use"](FakeLSEG(ENTRY))
+    assert O.main([]) == 0
+    before = files_now(env)
+    fake = env["use"](FakeLSEG(ENTRY), now=dt.datetime(2026, 11, 23, 22, 10))
+    capsys.readouterr()
+    assert O.main(["--dry-run"]) == 0
+    out = capsys.readouterr().out
+    assert "Second run" not in out and "Dry run, nothing written." in out
+    assert fake.option_requests() and files_now(env) == before
+
+
+def test_an_entry_night_no_run_decided_turns_the_next_runs_red(env, capsys):
+    # 2026-12-21 is an entry night. The ledger's last night is 2026-12-18; every run of 12-21 was lost, and GitHub
+    # started a 22:00 run after 12-22's close, so it decides 12-22's close (no entry) and writes. Before 2026-12-10
+    # that run ended green and the lost entry went unseen (as night 2026-12-01 did)
+    write_mkt(env, "open_orders.json", [])
+    env["use"](FakeLSEG(dt.date(2026, 12, 18), chain=False), now=dt.datetime(2026, 12, 18, 22, 0))
+    assert O.main([]) == 0
+    env["output"].unlink()
+    env["use"](FakeLSEG(dt.date(2026, 12, 22), chain=False), now=dt.datetime(2026, 12, 22, 16, 30))
+    capsys.readouterr()
+    assert O.main([]) == 0
+    out = capsys.readouterr().out
+    assert ("LOST ENTRY: no run decided the close of 2026-12-21 (orders for 2026-12-22, expiry 2027-01-15), an entry "
+            "night, so that cycle's wings were never placed and are not placed later") in out
+    assert "The next entry is 2027-01-19, for the 2027-02-19 expiry." in out
+    assert env["output"].read_text() == "lost=2026-12-21\nfor_day=2026-12-23\n"   # the workflow's last step: red
+    assert list(ledger_file(env)["names"]["NVDA"]["nights"]) == ["2026-12-18", "2026-12-22"]
+    # the next night finds 2026-12-22 recorded, nothing lost between: green
+    env["output"].unlink()
+    env["use"](FakeLSEG(dt.date(2026, 12, 23), chain=False), now=dt.datetime(2026, 12, 23, 22, 0))
+    assert O.main([]) == 0
+    assert "LOST ENTRY" not in capsys.readouterr().out and env["output"].read_text() == "for_day=2026-12-24\n"
+
+
+def test_the_retry_that_first_moves_past_a_lost_entry_night_says_so(env, capsys):
+    # every run of entry night 2026-12-21 lost, and 12-22's 22:00 run too; the retry of 12-22's night (01:00 on 12-23)
+    # is the first run past 12-21: it decides 12-22 and says 12-21's entry was lost
+    write_mkt(env, "open_orders.json", [])
+    env["use"](FakeLSEG(dt.date(2026, 12, 18), chain=False), now=dt.datetime(2026, 12, 18, 22, 0))
+    assert O.main([]) == 0
+    env["output"].unlink()
+    env["use"](FakeLSEG(dt.date(2026, 12, 22), chain=False), now=dt.datetime(2026, 12, 23, 1, 0))
+    capsys.readouterr()
+    assert O.main(["--retry"]) == 0
+    assert "LOST ENTRY: no run decided the close of 2026-12-21" in capsys.readouterr().out
+    assert env["output"].read_text().startswith("lost=2026-12-21\n")
+
+
 def test_the_retry_chooses_without_a_hole_the_first_run_stopped_on(env, capsys):
     fake = FakeLSEG(ENTRY)
     ric = build_option_ric("NVDA", EXP, 150.0, "P", expired=False)
