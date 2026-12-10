@@ -1,5 +1,5 @@
 {
-"as_of":"2026-12-08",
+"as_of":"2026-12-09",
 "definition":{
 "implied":"LSEG's implied volatility (IMP_VOLT) of NVDA's at-the-money call and put at the close, averaged: the first weekly expiry at least 4 calendar days after the session, the listed strike nearest the close",
 "realized":"the sample standard deviation of NVDA's last 21 daily log returns, times sqrt(252), from LSEG's split-adjusted closes (the at-the-money and sold-put strikes use the unadjusted session close)",
@@ -7365,6 +7365,18 @@
 "iv":0.837835,
 "put_strike":115.0,
 "iv_put20":0.917176
+},
+{
+"date":"2026-12-09",
+"close":132.82,
+"rv21":1.237631,
+"expiry":"2026-12-18",
+"strike":135.0,
+"iv_call":0.81785,
+"iv_put":0.810089,
+"iv":0.81397,
+"put_strike":120.0,
+"iv_put20":0.883845
 }
 ]
 }
