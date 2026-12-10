@@ -649,6 +649,24 @@ def test_an_entry_decided_before_22_is_decided_again_from_22_and_then_stands(env
     assert "nothing to do" in capsys.readouterr().out and fake.requests == []
 
 
+def test_a_redo_the_open_cuts_off_says_the_early_orders_stand(env, capsys, monkeypatch):
+    # the early orders are still in the file and the ledger and will trade: a redo cut off by the open must say they
+    # stand (green), not that the entry was lost (which could lead to placing the wings twice by hand)
+    env["use"](FakeLSEG(ENTRY), now=dt.datetime(2026, 11, 23, 16, 30))
+    assert O.main([]) == 0
+    before = files_now(env)
+    fake = env["use"](FakeLSEG(ENTRY))
+    clock = iter([dt.datetime(2026, 11, 24, 9, 5), dt.datetime(2026, 11, 24, 9, 30)])
+    monkeypatch.setattr(O, "now_ny", lambda: next(clock))
+    capsys.readouterr()
+    assert O.main([]) == 0
+    out = capsys.readouterr().out
+    assert "NVDA: written from 2026-11-23's close before 22:00 New York" in out and fake.option_requests()
+    assert ("Late run (2026-11-24 09:30 New York time): the orders for 2026-11-24 from 2026-11-23's close were "
+            "already written (nvda-fw-put-2026-11-23, nvda-fw-call-2026-11-23); nothing to do.") in out
+    assert "entry is lost" not in out and files_now(env) == before
+
+
 def test_the_retry_leaves_an_early_entry_as_written(env, capsys):
     env["use"](FakeLSEG(ENTRY), now=dt.datetime(2026, 11, 23, 16, 30))
     assert O.main([]) == 0

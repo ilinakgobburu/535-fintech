@@ -688,11 +688,14 @@ def main(argv=None) -> int:
     too_late = not args.as_of and not args.dry_run and FW.session_open(for_day, now)
     # names written from D's close before 22:00 on D's date: a main run from 22:00 on, before the open, decides them
     # again on settled quotes, as every later main run did before 2026-12-10
+    # `pick`: which names this run leaves as written. It is `done` except for names redone below; `done` itself stays
+    # what the ledger holds, which a run the open cuts off reports as standing (late_run, in _tonight too)
+    pick = done
     redo = sorted(early_names(ledger, day) & {t for t, d in done.items() if d})
     if redo and not (args.retry or args.dry_run or args.as_of or too_late) and now >= dt.datetime.combine(day, SETTLE):
         print(f"{', '.join(redo)}: written from {day}'s close before 22:00 New York, on quotes that may not have "
               f"settled; this run decides {'it' if len(redo) == 1 else 'them'} again.")
-        done = {t: (None if t in redo else d) for t, d in done.items()}
+        pick = {t: (None if t in redo else d) for t, d in done.items()}
     if too_late and not args.retry and done and all(done.values()):
         print(already_written(f"Late run ({now:%Y-%m-%d %H:%M} New York time)", day, for_day, done, ledger))
         return 0
@@ -700,14 +703,14 @@ def main(argv=None) -> int:
     # this workflow at 22:10 (local.far-wings-dispatch), and whichever main run comes second finds the first's orders
     # from D's close in the ledger. Like the retry, it decides only the names not written yet, and with every name
     # written it has nothing to do and asks LSEG nothing (an entry night is some 1,790 requests).
-    second = not (args.retry or args.dry_run or args.as_of or too_late) and any(done.values())
+    second = not (args.retry or args.dry_run or args.as_of or too_late) and any(pick.values())
     if second:
-        if all(done.values()):
+        if all(pick.values()):
             print(already_written("Second run", day, for_day, done, ledger))
             return 0
-        print(f"Second run: {', '.join(t for t, d in done.items() if d)} already written for {for_day} from {day}'s "
-              f"close; this run decides {', '.join(t for t, d in done.items() if not d)}.")
-        tradable = [n for n in tradable if not done[n["ticker"]]]
+        print(f"Second run: {', '.join(t for t, d in pick.items() if d)} already written for {for_day} from {day}'s "
+              f"close; this run decides {', '.join(t for t, d in pick.items() if not d)}.")
+        tradable = [n for n in tradable if not pick[n["ticker"]]]
     if args.retry:
         if all(done.values()):
             print(already_written("Retry", day, for_day, done, ledger))
@@ -718,7 +721,7 @@ def main(argv=None) -> int:
         else:
             print(f"Retry: nothing was written for {for_day} from {day}'s close yet, so this run decides.")
         tradable = [n for n in tradable if not done[n["ticker"]]]
-    earlier = [t for t, d in done.items() if d] if args.retry or second else []   # the names this run leaves as written
+    earlier = [t for t, d in pick.items() if d] if args.retry or second else []   # the names this run leaves as written
     first = FW.first_entry(cfg)
     tonight = FW.night_of(day, args.force_entry, first)
     print(f"Quotes from the close of {day}, orders for {for_day}: "
