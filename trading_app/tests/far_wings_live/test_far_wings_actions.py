@@ -27,6 +27,9 @@ def test_the_far_wing_action():
     assert w["concurrency"] == {"group": "mkt-open-orders", "cancel-in-progress": False}
     job = w["jobs"]["orders"]
     assert job["if"] == "github.ref == 'refs/heads/main'"
+    # the tip of main when the job starts, not the queued commit: a run held behind another sees its ledger
+    co = next(s for s in job["steps"] if s.get("uses", "").startswith("actions/checkout"))
+    assert co["with"] == {"ref": "main"}
     py = next(s for s in job["steps"] if s.get("uses", "").startswith("actions/setup-python"))
     assert py["with"]["python-version"] == "3.11"
     pip = next(s["run"] for s in job["steps"] if "pip install" in s.get("run", ""))

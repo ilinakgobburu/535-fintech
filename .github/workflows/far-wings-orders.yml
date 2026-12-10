@@ -43,8 +43,13 @@ jobs:
     # 90 minutes leaves room for a slow night and still ends before the 06:00 retry
     timeout-minutes: 90
     steps:
+      # main as it is when the job starts, not the commit the run was queued on: a run held in the concurrency group
+      # behind another (her Mac's 22:10 dispatch behind GitHub's 22:00 run, or the other way round) must see the first
+      # run's ledger, or it decides every name again
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          ref: main
 
       - name: Set up Python
         uses: actions/setup-python@v5

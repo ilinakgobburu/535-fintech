@@ -622,6 +622,43 @@ def test_a_second_main_run_before_the_open_finds_the_night_written_and_asks_lseg
     assert not env["output"].exists()
 
 
+def test_an_entry_decided_before_22_is_decided_again_from_22_and_then_stands(env, capsys):
+    # a 22:00 run GitHub started 18 to 24 hours late lands between the entry close and 22:00 (as on 2027-01-19, the
+    # Tuesday after a Monday holiday, could happen): it decides from quotes minutes old and marks the names early. A
+    # second early run leaves them; the 22:10 dispatch decides them again and clears the mark; a third run has nothing
+    # to do
+    env["use"](FakeLSEG(ENTRY), now=dt.datetime(2026, 11, 23, 16, 30))
+    assert O.main([]) == 0
+    assert ledger_file(env)["early"] == {"2026-11-23": ["NVDA"]}
+    fake = env["use"](FakeLSEG(ENTRY), now=dt.datetime(2026, 11, 23, 19, 0))
+    capsys.readouterr()
+    assert O.main([]) == 0
+    assert "Second run: the orders for 2026-11-24 from 2026-11-23's close were already written" in capsys.readouterr().out
+    assert fake.requests == []
+    fake = env["use"](FakeLSEG(ENTRY), now=dt.datetime(2026, 11, 23, 22, 10))
+    assert O.main([]) == 0
+    out = capsys.readouterr().out
+    assert ("NVDA: written from 2026-11-23's close before 22:00 New York, on quotes that may not have settled; this "
+            "run decides it again.") in out
+    assert fake.option_requests() and "Second run" not in out
+    led = ledger_file(env)
+    assert "early" not in led and list(led["names"]["NVDA"]["nights"]) == ["2026-11-23"]
+    assert [o["id"] for o in orders_file(env)] == ["nvda-fw-put-2026-11-23", "nvda-fw-call-2026-11-23"]
+    fake = env["use"](FakeLSEG(ENTRY), now=dt.datetime(2026, 11, 24, 6, 0))
+    assert O.main([]) == 0
+    assert "nothing to do" in capsys.readouterr().out and fake.requests == []
+
+
+def test_the_retry_leaves_an_early_entry_as_written(env, capsys):
+    env["use"](FakeLSEG(ENTRY), now=dt.datetime(2026, 11, 23, 16, 30))
+    assert O.main([]) == 0
+    fake = env["use"](FakeLSEG(ENTRY), now=dt.datetime(2026, 11, 24, 1, 0))
+    capsys.readouterr()
+    assert O.main(["--retry"]) == 0
+    assert "Retry: the orders for 2026-11-24 from 2026-11-23's close were already written" in capsys.readouterr().out
+    assert fake.requests == [] and ledger_file(env)["early"] == {"2026-11-23": ["NVDA"]}
+
+
 def test_a_dry_run_still_decides_a_night_already_written(env, capsys):
     env["use"](FakeLSEG(ENTRY))
     assert O.main([]) == 0
@@ -651,11 +688,13 @@ def test_an_entry_night_no_run_decided_turns_the_next_runs_red(env, capsys):
     assert "The next entry is 2027-01-19, for the 2027-02-19 expiry." in out
     assert env["output"].read_text() == "lost=2026-12-21\nfor_day=2026-12-23\n"   # the workflow's last step: red
     assert list(ledger_file(env)["names"]["NVDA"]["nights"]) == ["2026-12-18", "2026-12-22"]
-    # the next night finds 2026-12-22 recorded, nothing lost between: green
+    assert ledger_file(env)["early"] == {"2026-12-22": ["NVDA"]}            # decided at 16:30
+    # the next night finds 2026-12-22 recorded, nothing lost between: green; 12-22's early mark goes with its night
     env["output"].unlink()
     env["use"](FakeLSEG(dt.date(2026, 12, 23), chain=False), now=dt.datetime(2026, 12, 23, 22, 0))
     assert O.main([]) == 0
     assert "LOST ENTRY" not in capsys.readouterr().out and env["output"].read_text() == "for_day=2026-12-24\n"
+    assert "early" not in ledger_file(env)
 
 
 def test_the_retry_that_first_moves_past_a_lost_entry_night_says_so(env, capsys):

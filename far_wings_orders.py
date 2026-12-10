@@ -59,7 +59,10 @@ workflow run`; the Mac itself asks LSEG nothing). A main run before the open tha
 from D's close (the second of the dispatched run and the scheduled one) decides only the others, as the retry does;
 one that finds every name written has nothing to do and asks LSEG nothing. A run that finds an entry night between
 the ledger's last night and D that no run decided says the entry was lost (missed_entries) and ends red (lost= in
-GITHUB_OUTPUT): a run GitHub delays past the next close decides that close, and would otherwise end green.
+GITHUB_OUTPUT): a run GitHub delays past the next close decides that close, and would otherwise end green. The
+workflow checks out main as it is when the job starts, so a run queued behind another sees the first one's ledger.
+Names written from D's close before 22:00 on D's date (by a run GitHub delayed 18 to 24 hours, on quotes that may not
+have settled) are kept in the ledger's "early" and decided again by a main run from 22:00 on, before the open.
 
 THE ONE-OFF FIRST ENTRY (config/far_wings_live.yaml's first_entry, her answer "Tomorrow (Wednesday)"): 2026-11-17's
 close is an entry night once, into the 2026-12-18 expiry, orders for 2026-11-18, its chain banded on the closes of
@@ -116,6 +119,7 @@ LEDGER = Path(FW.LEDGER_PATH)          # under ROOT: every order this script has
 NY = ZoneInfo("America/New_York")
 PAUSE = 0.4         # seconds after every LSEG request (_paced): the course guideline is at most 3 a second
 RETRY_PAUSE = 5.0   # seconds before the one repeat of a request LSEG failed on (any error but UNLISTED)
+SETTLE = dt.time(22, 0)   # D's close decided before 22:00 New York on D's date may rest on quotes minutes old
 UNLISTED = "the universe is not found"              # LSEG's answer for a RIC it does not know (lower case)
 LIB = Path(FW.__file__).resolve().parent            # trading_app/trading_app/lib
 
@@ -379,7 +383,8 @@ def replace_files(contents: list[tuple[Path, str]]) -> None:
 
 
 def write_orders(written: list[dict], decided: dict, tickers: list, day: dt.date, for_day: dt.date, dry_run: bool,
-                 ledger: dict, stopped: dict, skipped: dict | None = None, first: tuple | None = None) -> None:
+                 ledger: dict, stopped: dict, skipped: dict | None = None, first: tuple | None = None,
+                 at: dt.datetime | None = None) -> None:
     """
     mkt/open_orders.json after far_wings_live.compose_orders (every name in one file), and data/far_wings_ledger.json
     with tonight's night for each name decided. Every order that leaves the file is named, another strategy's (the
@@ -421,6 +426,8 @@ def write_orders(written: list[dict], decided: dict, tickers: list, day: dt.date
                 ledger = FW.record_night(ledger, t, decided[t], day, for_day)
         if first is not None:
             ledger = FW.record_first_entry(ledger, day, for_day, first[0], first[1])
+        if at is not None:
+            ledger = mark_early(ledger, decided, day, at)
         files.append((ROOT / LEDGER, json.dumps(ledger, indent=1) + "\n"))
     files.append((MKT / "open_orders.json", json.dumps(orders, indent=2) + "\n"))
     replace_files(files)
@@ -481,6 +488,32 @@ def already_written(who: str, day, for_day, done: dict, ledger) -> str:
         line += (f" The one-off first entry stands ({LEDGER}'s first_entry: {', '.join(rec['names'])}): none of these "
                  f"names enters the {rec['expiry']} cycle again on {e}.")
     return line
+
+
+def early_names(ledger, day) -> set:
+    """The names whose orders from D's close a run wrote before 22:00 New York on D's date (the ledger's "early"): a
+    22:00 run GitHub started 18 to 24 hours late lands between that close and 22:00, on quotes that may not have
+    settled."""
+    return set((ledger.get("early") or {}).get(day.isoformat(), []))
+
+
+def mark_early(ledger: dict, decided, day, at: dt.datetime) -> dict:
+    """The ledger with D's early names brought up to date: each name decided by this run added when it runs before
+    22:00 New York on D's date, removed otherwise. The key is left out when empty, so a night decided at 22:00 or
+    later leaves the ledger as it was before 2026-12-10. Marks of nights before D, which no run can decide again, go."""
+    key = day.isoformat()
+    early = {d: list(v) for d, v in (ledger.get("early") or {}).items() if d >= key}
+    names = [t for t in early.get(key, []) if t not in decided]
+    if at < dt.datetime.combine(day, SETTLE):
+        names += list(decided)
+    if names:
+        early[key] = names
+    else:
+        early.pop(key, None)
+    out = {k: v for k, v in ledger.items() if k != "early"}
+    if early:
+        out["early"] = early
+    return out
 
 
 def missed_entries(ledger, day, first) -> list[dt.date]:
@@ -653,6 +686,13 @@ def main(argv=None) -> int:
             with open(os.environ["GITHUB_OUTPUT"], "a") as f:
                 f.write(f"lost={', '.join(d.isoformat() for d in lost)}\n")
     too_late = not args.as_of and not args.dry_run and FW.session_open(for_day, now)
+    # names written from D's close before 22:00 on D's date: a main run from 22:00 on, before the open, decides them
+    # again on settled quotes, as every later main run did before 2026-12-10
+    redo = sorted(early_names(ledger, day) & {t for t, d in done.items() if d})
+    if redo and not (args.retry or args.dry_run or args.as_of or too_late) and now >= dt.datetime.combine(day, SETTLE):
+        print(f"{', '.join(redo)}: written from {day}'s close before 22:00 New York, on quotes that may not have "
+              f"settled; this run decides {'it' if len(redo) == 1 else 'them'} again.")
+        done = {t: (None if t in redo else d) for t, d in done.items()}
     if too_late and not args.retry and done and all(done.values()):
         print(already_written(f"Late run ({now:%Y-%m-%d %H:%M} New York time)", day, for_day, done, ledger))
         return 0
@@ -879,7 +919,7 @@ def _tonight(args, cfg, day, for_day, tonight, written, books, tradable, tickers
             return 0
         sys.exit(late_run(day, for_day, now, tonight, done=done, tradable=tradable, books=books, ledger=ledger))
     first = (tonight["expiry"], [n["ticker"] for n in tradable]) if tonight["first"] else None
-    write_orders(written, decided, tickers, day, for_day, args.dry_run, ledger, stopped, skipped, first)
+    write_orders(written, decided, tickers, day, for_day, args.dry_run, ledger, stopped, skipped, first, at=now)
     print("Tonight by name: " + "; ".join(summary))
     return 0
 
