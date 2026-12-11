@@ -1,6 +1,6 @@
 /*
- * The thesis tracker on the trend-condor page: the implied volatility of NVDA's weekly sold put (the put with a 20%
- * chance of finishing in the money, iv_put20) against its 21-day realized volatility, with the at-the-money implied
+ * The thesis tracker on the trend-condor page: the implied volatility of NVDA's weekly 20% put (the put with a 20%
+ * chance of finishing in the money, iv_put20, at the cap on the condor's short put) against its 21-day realized volatility, with the at-the-money implied
  * volatility as a thin gray line (config/tc_put_skew.yaml). No libraries; plain ES5 plus fetch and Promise (Safari 15+).
  *
  * Every element with data-nvda-tracker holds a baked fallback. This script fetches data/nvda_vol_tracker.json
@@ -123,7 +123,7 @@
     var t = svg("title", {id: id + "t"}); t.textContent = title; s.appendChild(t);
     var last = rows[n - 1];
     var dsc = svg("desc", {id: id + "d"});
-    dsc.textContent = "Daily, " + rows[0].date + " to " + last.date + ", trading-day basis. Latest: sold-put implied " +
+    dsc.textContent = "Daily, " + rows[0].date + " to " + last.date + ", trading-day basis. Latest: 20% put implied " +
       (num(last.iv_put20) ? pct(last.iv_put20) : "n/a") + ", at-the-money implied " + (num(last.iv) ? pct(last.iv) : "n/a") +
       ", realized " + (num(last.rv21) ? pct(last.rv21) : "n/a") + ".";
     s.appendChild(dsc);
@@ -179,7 +179,7 @@
       cross.setAttribute("x1", X(j)); cross.setAttribute("x2", X(j)); cross.style.display = "";
       tip.innerHTML = "";
       tip.appendChild(el("b", null, longDate(r.date)));
-      tip.appendChild(el("div", null, "Sold-put implied " + (num(r.iv_put20) ? pct(r.iv_put20) : "n/a")));
+      tip.appendChild(el("div", null, "20% put implied " + (num(r.iv_put20) ? pct(r.iv_put20) : "n/a")));
       tip.appendChild(el("div", null, "At-the-money implied " + (num(r.iv) ? pct(r.iv) : "n/a")));
       tip.appendChild(el("div", null, "Realized 21-day " + (num(r.rv21) ? pct(r.rv21) : "n/a")));
       if (num(r.iv_put20) && num(r.iv)) tip.appendChild(el("div", null, "Skew " + pts(r.iv_put20 - r.iv)));
@@ -203,9 +203,9 @@
     var last = full[full.length - 1], run = flatRun(full);
     var out = el("div", "vt-w");
     var st = el("div", "vt-stats");
-    st.appendChild(stat("Sold-put implied", pct(last.iv_put20), "20% put, trading-day basis"));
+    st.appendChild(stat("20% put implied", pct(last.iv_put20), "trading-day basis"));
     st.appendChild(stat("Realized", pct(last.rv21), "last 21 sessions"));
-    st.appendChild(stat("Skew", pts(last.iv_put20 - last.iv), "sold put less at-the-money"));
+    st.appendChild(stat("Skew", pts(last.iv_put20 - last.iv), "20% put less at-the-money"));
     st.appendChild(stat("Sessions in a row with skew at or below 0", String(run), "the line is " + line));
     out.appendChild(st);
     var bad = run >= line;
@@ -215,8 +215,8 @@
            : "the skew is above zero at the latest close") +
       "; the line is " + line + ". As of the " + longDate(data.as_of || last.date) + " close."));
     var lg = el("div", "vt-legend");
-    [[IV_C, "", "Sold-put implied (20% put)"], [ATM_C, "", "At-the-money implied"], [RV_C, "", "Realized (21-day)"],
-     [IV_C, "vt-band", "Sold-put implied above realized"]].forEach(function (x) {
+    [[IV_C, "", "20% put implied"], [ATM_C, "", "At-the-money implied"], [RV_C, "", "Realized (21-day)"],
+     [IV_C, "vt-band", "20% put implied above realized"]].forEach(function (x) {
       var sp = el("span"), sw = el("i", x[1] || null);
       sw.style.background = x[0];
       if (x[0] === ATM_C) {
@@ -229,7 +229,7 @@
     out.appendChild(holder);
     node.innerHTML = "";
     node.appendChild(out);
-    var title = "NVDA sold-put implied, at-the-money implied and realized volatility, daily";
+    var title = "NVDA 20% put implied, at-the-money implied and realized volatility, daily";
     function draw() { holder.innerHTML = ""; holder.appendChild(chart(holder, rows, title)); }
     draw();
     var w = holder.clientWidth, timer;
