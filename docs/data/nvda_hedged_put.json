@@ -1,5 +1,5 @@
 {
-"as_of":"2026-12-09",
+"as_of":"2026-12-10",
 "definition":{
 "weeks":"every tracker row dated on a Monday whose expiry falls in the same week, 2024-07-01 on, with a sold put; the others are left out and counted by reason",
 "trade":"sell one put (100 shares) at the Monday close at the row's put_strike and expiry, at its closing bid; hedged: hold delta x 100 shares at each close through the session before the expiry, delta the Black-Scholes put delta with the put's own LSEG IMP_VOLT that day (calendar basis, r = 0; a day without it keeps the previous delta), 5 bp on every share trade, the hedge closed at the expiry close",
@@ -5658,9 +5658,9 @@
 "expiry":"2026-12-11",
 "strike":120.0,
 "bid":1.77,
-"as_of":"2026-12-09",
-"mark_unhedged":null,
-"mark_hedged":null,
+"as_of":"2026-12-10",
+"mark_unhedged":116.5,
+"mark_hedged":156.68,
 "days":[
 {
 "date":"2026-12-07",
@@ -5682,6 +5682,13 @@
 "iv":1.165688,
 "delta":-0.111333,
 "shares":-11.1333
+},
+{
+"date":"2026-12-10",
+"close":125.57,
+"iv":0.749851,
+"delta":-0.119874,
+"shares":-11.9874
 }
 ]
 }
