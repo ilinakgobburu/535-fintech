@@ -1,18 +1,23 @@
 /*
- * The thesis tracker on the trend-condor page: the implied volatility of NVDA's weekly 20% put (the put with a 20%
- * chance of finishing in the money, iv_put20, at the cap on the condor's short put) against its 21-day realized volatility, with the at-the-money implied
- * volatility as a thin gray line (config/tc_put_skew.yaml). No libraries; plain ES5 plus fetch and Promise (Safari 15+).
+ * The thesis tracker on the trend-condor page: the implied volatility of NVDA's weekly 20% put (iv_put20, the put with
+ * about a 20% risk-neutral chance of finishing in the money at the at-the-money implied volatility; a reference level,
+ * not the condor's short put, whose cap is computed at each put's own implied volatility) against its 21-session
+ * realized volatility, with the at-the-money implied volatility as a dashed line (config/tc_put_skew.yaml). No
+ * libraries; plain ES5 plus fetch and Promise (Safari 15+).
  *
  * Every element with data-nvda-tracker holds a baked fallback. This script fetches data/nvda_vol_tracker.json
  * (written each weeknight by .github/workflows/nvda-vol-tracker.yml) relative to the page and never from the browser's
- * cache, checks it, and only then replaces the element's content with the latest readings, the wrong-if (1) status
- * and a line chart. If the fetch fails or the file is malformed, the baked content stays and one muted line says so.
+ * cache, checks it, and only then replaces the element's content with the latest readings, the status of wrong-if
+ * condition 1 and a line chart. If the fetch fails or the file is malformed, the baked content stays and one muted
+ * line says so. The payoff tracker (data/nvda_hedged_put.json) is then drawn into the page's element with
+ * data-nvda-payoff, which follows the paragraph that defines it; a page without one gets it below the volatility chart.
  *
- * Both implied volatilities are converted to a trading-day basis first (toTradingDays). Wrong if (1): the skew (sold-put
- * implied less at-the-money implied) at or below zero for data-run (default 40) sessions in a row, counted back from
- * the latest session with all three values.
+ * Both implied volatilities are converted to a trading-day basis first (toTradingDays). Wrong-if condition 1 (skew
+ * lost): the skew (sold-put implied less at-the-money implied) at or below zero for data-run (default 40) consecutive
+ * sessions, counted back from the latest session with all three values.
  *
  *   <div data-nvda-tracker="nvda" data-run="40"> ...baked... </div>
+ *   <p>...the payoff tracker's definition...</p> <div data-nvda-payoff="nvda"></div>
  *   <script src="assets/nvda_vol_tracker.js" defer></script>
  */
 (function () {
@@ -25,9 +30,12 @@
   // series colors: blue, orange and a darker aqua for the at-the-money line, validated as a set (all pairs) for
   // colorblind separation and contrast on the white panel; the aqua line is also dashed and drawn on top
   var IV_C = "#2a78d6", RV_C = "#eb6834", ATM_C = "#14996b", uid = 0;
+  // the shaded band's own tint (IV_C at the band's opacity, .16), so its legend swatch matches the band
+  var BAND_C = "rgba(42,120,214,.16)";
 
   var CSS = [
-    ".vt-w{font-family:var(--font,system-ui,-apple-system,sans-serif);color:var(--text,#1C2430);min-width:0}",
+    ".vt-w{font-family:var(--font,system-ui,-apple-system,sans-serif);color:var(--text,#1C2430);min-width:0;" +
+      "margin-bottom:16px}",
     ".vt-w *{box-sizing:border-box}",
     ".vt-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:4px 0 12px}",
     ".vt-stat{min-width:0;padding:10px 12px;border:1px solid var(--line,#E1E5EB);border-radius:8px;" +
@@ -41,7 +49,7 @@
     ".vt-bad{color:var(--down,#B42318);background:rgba(180,35,24,.07);border-color:rgba(180,35,24,.32)}",
     ".vt-legend{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:13px;color:var(--muted,#4E5868);margin:0 0 4px}",
     ".vt-legend i{display:inline-block;width:18px;height:3px;border-radius:2px;vertical-align:middle;margin-right:6px}",
-    ".vt-legend i.vt-band{height:10px;opacity:.5}",
+    ".vt-legend i.vt-band{height:10px;box-shadow:inset 0 0 0 1px rgba(42,120,214,.45)}",
     ".vt-chart{position:relative;min-width:0}",
     ".vt-chart svg{display:block;width:100%;height:auto;overflow:visible}",
     ".vt-chart svg:focus-visible{outline:2px solid var(--accent,#2F5D8A);outline-offset:3px;border-radius:4px}",
@@ -119,13 +127,13 @@
     var Y = function (v) { return m.t + ph - v / top * ph; };
     var id = "vt" + (++uid);
     var s = svg("svg", {viewBox: "0 0 " + W + " " + H, width: W, height: H, role: "img", tabindex: "0",
-                        "aria-labelledby": id + "t " + id + "d"});
+                        "aria-labelledby": id + "t", "aria-describedby": id + "d"});
     var t = svg("title", {id: id + "t"}); t.textContent = title; s.appendChild(t);
     var last = rows[n - 1];
     var dsc = svg("desc", {id: id + "d"});
     dsc.textContent = "Daily, " + rows[0].date + " to " + last.date + ", trading-day basis. Latest: 20% put implied " +
       (num(last.iv_put20) ? pct(last.iv_put20) : "n/a") + ", at-the-money implied " + (num(last.iv) ? pct(last.iv) : "n/a") +
-      ", realized " + (num(last.rv21) ? pct(last.rv21) : "n/a") + ".";
+      ", 21-session realized " + (num(last.rv21) ? pct(last.rv21) : "n/a") + ".";
     s.appendChild(dsc);
     for (var v = 0; v <= top + 1e-9; v += step) {                                 // gridlines and y labels
       s.appendChild(svg("line", {x1: m.l, x2: W - m.r, y1: Y(v), y2: Y(v)}, "stroke:var(--line-soft,#EBEEF2)"));
@@ -181,7 +189,7 @@
       tip.appendChild(el("b", null, longDate(r.date)));
       tip.appendChild(el("div", null, "20% put implied " + (num(r.iv_put20) ? pct(r.iv_put20) : "n/a")));
       tip.appendChild(el("div", null, "At-the-money implied " + (num(r.iv) ? pct(r.iv) : "n/a")));
-      tip.appendChild(el("div", null, "Realized 21-day " + (num(r.rv21) ? pct(r.rv21) : "n/a")));
+      tip.appendChild(el("div", null, "Realized 21-session " + (num(r.rv21) ? pct(r.rv21) : "n/a")));
       if (num(r.iv_put20) && num(r.iv)) tip.appendChild(el("div", null, "Skew " + pts(r.iv_put20 - r.iv)));
       tip.style.display = "block";
       var px = X(j) * rect.width / W, tw = tip.offsetWidth;
@@ -206,17 +214,19 @@
     st.appendChild(stat("20% put implied", pct(last.iv_put20), "trading-day basis"));
     st.appendChild(stat("Realized", pct(last.rv21), "last 21 sessions"));
     st.appendChild(stat("Skew", pts(last.iv_put20 - last.iv), "20% put less at-the-money"));
-    st.appendChild(stat("Sessions in a row with skew at or below 0", String(run), "the line is " + line));
+    st.appendChild(stat("Skew at or below 0", run + (run === 1 ? " session" : " sessions"),
+                        "consecutive; condition: " + line));
     out.appendChild(st);
     var bad = run >= line;
     out.appendChild(el("p", "vt-status " + (bad ? "vt-bad" : "vt-ok"),
-      "Wrong if (1): " + (bad ? "triggered \u2014 " : "not triggered \u2014 ") +
-      (run ? "the skew has been at or below zero for " + run + " session" + (run === 1 ? "" : "s") + " in a row"
-           : "the skew is above zero at the latest close") +
-      "; the line is " + line + ". As of the " + longDate(data.as_of || last.date) + " close."));
+      "Wrong-if condition 1 (skew lost): " + (bad ? "met. " : "not met. ") +
+      (run ? "The skew has been at or below zero for " + run + " consecutive session" + (run === 1 ? "" : "s")
+           : "The skew is above zero at the latest close") +
+      "; the condition requires " + line + " consecutive sessions at or below zero. As of the " +
+      longDate(data.as_of || last.date) + " close."));
     var lg = el("div", "vt-legend");
-    [[IV_C, "", "20% put implied"], [ATM_C, "", "At-the-money implied"], [RV_C, "", "Realized (21-day)"],
-     [IV_C, "vt-band", "20% put implied above realized"]].forEach(function (x) {
+    [[IV_C, "", "20% put implied"], [ATM_C, "", "At-the-money implied"], [RV_C, "", "Realized (21-session)"],
+     [BAND_C, "vt-band", "20% put implied above realized"]].forEach(function (x) {
       var sp = el("span"), sw = el("i", x[1] || null);
       sw.style.background = x[0];
       if (x[0] === ATM_C) {
@@ -270,8 +280,8 @@
     var Y = function (v) { return m.t + ph - (v - bot) / (top - bot) * ph; };
     var id = "vh" + (++uid), last = cum[n - 1];
     var s = svg("svg", {viewBox: "0 0 " + W + " " + H, width: W, height: H, role: "img", tabindex: "0",
-                        "aria-labelledby": id + "t " + id + "d"});
-    var t = svg("title", {id: id + "t"}); t.textContent = "Cumulative P&L of one sold put a week, hedged and unhedged";
+                        "aria-labelledby": id + "t", "aria-describedby": id + "d"});
+    var t = svg("title", {id: id + "t"}); t.textContent = "Cumulative P&L of a weekly short 20% put with and without a daily hedge";
     s.appendChild(t);
     var dsc = svg("desc", {id: id + "d"});
     dsc.textContent = n + " weeks from " + weeks[0].entry + " to " + last.w.entry + ". Cumulative per contract: hedged " +
@@ -328,12 +338,12 @@
     var weeks = d.weeks, n = weeks.length, ch = 0, cu = 0, up = 0, left = 0, k;
     weeks.forEach(function (w) { ch += w.hedged; cu += w.unhedged; if (w.hedged > 0) up++; });
     for (k in (d.left_out && d.left_out.counts) || {}) if (d.left_out.counts.hasOwnProperty(k)) left += d.left_out.counts[k];
-    host.appendChild(el("h4", "vt-h", "Payoff tracker: one sold put a week (about 20% put), hedged daily vs unhedged"));
+    host.appendChild(el("h4", "vt-h", "Cumulative P&L of a weekly short 20% put with and without a daily hedge"));
     var st = el("div", "vt-stats");
     st.appendChild(stat("Cumulative hedged", usd(ch), "per contract"));
     st.appendChild(stat("Cumulative unhedged", usd(cu), "per contract"));
     st.appendChild(stat("Weeks counted", String(n), left ? left + " left out" : "none left out"));
-    st.appendChild(stat("Hedged weeks above 0", Math.round(up / n * 100) + "%", up + " of " + n));
+    st.appendChild(stat("Hedged weeks with a gain", Math.round(up / n * 100) + "%", up + " of " + n));
     host.appendChild(st);
     var lg = el("div", "vt-legend");
     var ZERO_C = "var(--faint,#5F6878)";            // the zero line's own neutral, as drawn above
@@ -361,11 +371,12 @@
     });
   }
 
-  // LSEG quotes implied volatility on calendar days (T = days / 365); the realized line is on trading sessions (252 a
-  // year). Both implied volatilities (iv, iv_put20: same expiry) go on the trading-day basis before anything is
-  // compared: iv x sqrt((D / 365) / (h / 252)), D
-  // the calendar days to the row's expiry, h the sessions after the row through the expiry (the file's own dates,
-  // then weekdays less NYSE holidays past its last row).
+  // LSEG quotes implied volatility on calendar days, with a time to expiry about two-thirds of a day longer than the
+  // calendar days D (its IMP_VOLT reprices the closing mid only at T = (D + 2/3) / 365); the realized line is on
+  // trading sessions (252 a year). Both implied volatilities (iv, iv_put20: same expiry) go on the trading-day basis
+  // before anything is compared: iv x sqrt(((D + 2/3) / 365) / (h / 252)), D the calendar days to the row's expiry,
+  // h the sessions after the row through the expiry (the file's own dates, then weekdays less NYSE holidays past its
+  // last row). The same rule as tc/class_page.py's to_trading_days.
   var HOLIDAYS = {"2026-12-25": 1, "2027-01-01": 1, "2027-01-18": 1, "2027-02-15": 1, "2027-03-26": 1, "2027-05-31": 1,
                   "2027-06-18": 1, "2027-07-05": 1, "2027-09-06": 1, "2027-11-25": 1, "2027-12-24": 1};
   function iso(t) { return new Date(t).toISOString().slice(0, 10); }
@@ -382,10 +393,20 @@
       var D = Math.round((Date.parse(r.expiry + "T00:00:00Z") - Date.parse(r.date + "T00:00:00Z")) / DAY), h = 0;
       for (var i = 0; i < dates.length; i++) if (dates[i] > r.date && dates[i] <= r.expiry) h++;
       if (!(D > 0 && h > 0)) return;
-      var f = Math.sqrt((D / 365) / (h / 252));
+      var f = Math.sqrt(((D + 2 / 3) / 365) / (h / 252));
       if (num(r.iv)) { r.iv_calendar = r.iv; r.iv = r.iv * f; }
       if (num(r.iv_put20)) { r.iv_put20_calendar = r.iv_put20; r.iv_put20 = r.iv_put20 * f; }
     });
+  }
+
+  // where the payoff tracker goes: the page's own element for it (after the paragraph that defines it), wrapped in
+  // the script's styles, or below the volatility chart of the same tracker element when the page has none
+  function payHost(node, i) {
+    var p = document.querySelectorAll("[data-nvda-payoff]")[i];
+    if (!p) return node.querySelector(".vt-w") || node;
+    var w = p.querySelector(".vt-w");
+    if (!w) { w = el("div", "vt-w"); p.appendChild(w); }
+    return w;
   }
 
   function start() {
@@ -404,11 +425,12 @@
           .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
           .then(function (h) {
             checkHedged(h);
-            Array.prototype.forEach.call(nodes, function (n) { renderHedged(n.querySelector(".vt-w") || n, h); });
+            Array.prototype.forEach.call(nodes, function (n, i) { renderHedged(payHost(n, i), h); });
           })
           .catch(function (e) {
-            Array.prototype.forEach.call(nodes, function (n) {
-              n.appendChild(el("p", "vt-fail", "The payoff tracker's file could not be loaded (" + e.message + ")."));
+            Array.prototype.forEach.call(nodes, function (n, i) {
+              payHost(n, i).appendChild(el("p", "vt-fail", "The payoff tracker's file could not be loaded (" +
+                                           e.message + ")."));
             });
           });
       })
