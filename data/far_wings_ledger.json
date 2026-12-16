@@ -3080,40 +3080,5 @@
    "PEP",
    "CMCSA"
   ]
- },
- "early": {
-  "2026-12-15": [
-   "NVDA",
-   "MSFT",
-   "AAPL",
-   "AMZN",
-   "GOOG",
-   "BRK B",
-   "META",
-   "JNJ",
-   "JPM",
-   "V",
-   "XOM",
-   "WMT",
-   "PFE",
-   "UNH",
-   "BAC",
-   "VZ",
-   "PG",
-   "WFC",
-   "INTC",
-   "CVX",
-   "T",
-   "KO",
-   "MRK",
-   "MA",
-   "CSCO",
-   "HD",
-   "BA",
-   "DIS",
-   "ORCL",
-   "PEP",
-   "CMCSA"
-  ]
  }
 }
