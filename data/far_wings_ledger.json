@@ -28,6 +28,32 @@
      "strike": "235",
      "ref": "open",
      "lmt_prc": "0.34"
+    },
+    "nvda-fw-put-2026-12-21": {
+     "id": "nvda-fw-put-2026-12-21",
+     "for": "2026-12-22",
+     "order_type": "lmt",
+     "action": "SHT",
+     "qty": 57,
+     "underlying": 4815747,
+     "contract": "put",
+     "expiry": "2027-01-15",
+     "strike": "110",
+     "ref": "open",
+     "lmt_prc": "0.43"
+    },
+    "nvda-fw-call-2026-12-21": {
+     "id": "nvda-fw-call-2026-12-21",
+     "for": "2026-12-22",
+     "order_type": "lmt",
+     "action": "SHT",
+     "qty": 76,
+     "underlying": 4815747,
+     "contract": "call",
+     "expiry": "2027-01-15",
+     "strike": "190",
+     "ref": "open",
+     "lmt_prc": "0.25"
     }
    },
    "nights": {
@@ -109,6 +135,13 @@
     "2026-12-18": {
      "for": "2026-12-21",
      "ids": []
+    },
+    "2026-12-21": {
+     "for": "2026-12-22",
+     "ids": [
+      "nvda-fw-put-2026-12-21",
+      "nvda-fw-call-2026-12-21"
+     ]
     }
    }
   },
@@ -139,6 +172,32 @@
      "strike": "600",
      "ref": "open",
      "lmt_prc": "0.47"
+    },
+    "msft-fw-put-2026-12-21": {
+     "id": "msft-fw-put-2026-12-21",
+     "for": "2026-12-22",
+     "order_type": "lmt",
+     "action": "SHT",
+     "qty": 18,
+     "underlying": 272093,
+     "contract": "put",
+     "expiry": "2027-01-15",
+     "strike": "395",
+     "ref": "open",
+     "lmt_prc": "0.8"
+    },
+    "msft-fw-call-2026-12-21": {
+     "id": "msft-fw-call-2026-12-21",
+     "for": "2026-12-22",
+     "order_type": "lmt",
+     "action": "SHT",
+     "qty": 23,
+     "underlying": 272093,
+     "contract": "call",
+     "expiry": "2027-01-15",
+     "strike": "535",
+     "ref": "open",
+     "lmt_prc": "0.44"
     }
    },
    "nights": {
@@ -220,6 +279,13 @@
     "2026-12-18": {
      "for": "2026-12-21",
      "ids": []
+    },
+    "2026-12-21": {
+     "for": "2026-12-22",
+     "ids": [
+      "msft-fw-put-2026-12-21",
+      "msft-fw-call-2026-12-21"
+     ]
     }
    }
   },
@@ -250,6 +316,32 @@
      "strike": "425",
      "ref": "open",
      "lmt_prc": "0.37"
+    },
+    "aapl-fw-put-2026-12-21": {
+     "id": "aapl-fw-put-2026-12-21",
+     "for": "2026-12-22",
+     "order_type": "lmt",
+     "action": "SHT",
+     "qty": 22,
+     "underlying": 265598,
+     "contract": "put",
+     "expiry": "2027-01-15",
+     "strike": "305",
+     "ref": "open",
+     "lmt_prc": "0.52"
+    },
+    "aapl-fw-call-2026-12-21": {
+     "id": "aapl-fw-call-2026-12-21",
+     "for": "2026-12-22",
+     "order_type": "lmt",
+     "action": "SHT",
+     "qty": 28,
+     "underlying": 265598,
+     "contract": "call",
+     "expiry": "2027-01-15",
+     "strike": "375",
+     "ref": "open",
+     "lmt_prc": "0.24"
     }
    },
    "nights": {
@@ -331,6 +423,13 @@
     "2026-12-18": {
      "for": "2026-12-21",
      "ids": []
+    },
+    "2026-12-21": {
+     "for": "2026-12-22",
+     "ids": [
+      "aapl-fw-put-2026-12-21",
+      "aapl-fw-call-2026-12-21"
+     ]
     }
    }
   },
@@ -361,6 +460,32 @@
      "strike": "315",
      "ref": "open",
      "lmt_prc": "0.24"
+    },
+    "amzn-fw-put-2026-12-21": {
+     "id": "amzn-fw-put-2026-12-21",
+     "for": "2026-12-22",
+     "order_type": "lmt",
+     "action": "SHT",
+     "qty": 31,
+     "underlying": 3691937,
+     "contract": "put",
+     "expiry": "2027-01-15",
+     "strike": "230",
+     "ref": "open",
+     "lmt_prc": "0.48"
+    },
+    "amzn-fw-call-2026-12-21": {
+     "id": "amzn-fw-call-2026-12-21",
+     "for": "2026-12-22",
+     "order_type": "lmt",
+     "action": "SHT",
+     "qty": 40,
+     "underlying": 3691937,
+     "contract": "call",
+     "expiry": "2027-01-15",
+     "strike": "310",
+     "ref": "open",
+     "lmt_prc": "0.23"
     }
    },
    "nights": {
@@ -442,6 +567,13 @@
     "2026-12-18": {
      "for": "2026-12-21",
      "ids": []
+    },
+    "2026-12-21": {
+     "for": "2026-12-22",
+     "ids": [
+      "amzn-fw-put-2026-12-21",
+      "amzn-fw-call-2026-12-21"
+     ]
     }
    }
   },
@@ -472,6 +604,32 @@
      "strike": "345",
      "ref": "open",
      "lmt_prc": "0.39"
+    },
+    "goog-fw-put-2026-12-21": {
+     "id": "goog-fw-put-2026-12-21",
+     "for": "2026-12-22",
+     "order_type": "lmt",
+     "action": "SHT",
+     "qty": 27,
+     "underlying": 208813720,
+     "contract": "put",
+     "expiry": "2027-01-15",
+     "strike": "245",
+     "ref": "open",
+     "lmt_prc": "0.58"
+    },
+    "goog-fw-call-2026-12-21": {
+     "id": "goog-fw-call-2026-12-21",
+     "for": "2026-12-22",
+     "order_type": "lmt",
+     "action": "SHT",
+     "qty": 42,
+     "underlying": 208813720,
+     "contract": "call",
+     "expiry": "2027-01-15",
+     "strike": "340",
+     "ref": "open",
+     "lmt_prc": "0.26"
     }
    },
    "nights": {
@@ -553,6 +711,13 @@
     "2026-12-18": {
      "for": "2026-12-21",
      "ids": []
+    },
+    "2026-12-21": {
+     "for": "2026-12-22",
+     "ids": [
+      "goog-fw-put-2026-12-21",
+      "goog-fw-call-2026-12-21"
+     ]
     }
    }
   },
@@ -583,6 +748,32 @@
      "strike": "650",
      "ref": "open",
      "lmt_prc": "0.66"
+    },
+    "brkb-fw-put-2026-12-21": {
+     "id": "brkb-fw-put-2026-12-21",
+     "for": "2026-12-22",
+     "order_type": "lmt",
+     "action": "SHT",
+     "qty": 13,
+     "underlying": 72063691,
+     "contract": "put",
+     "expiry": "2027-01-15",
+     "strike": "535",
+     "ref": "open",
+     "lmt_prc": "0.62"
+    },
+    "brkb-fw-call-2026-12-21": {
+     "id": "brkb-fw-call-2026-12-21",
+     "for": "2026-12-22",
+     "order_type": "lmt",
+     "action": "SHT",
+     "qty": 21,
+     "underlying": 72063691,
+     "contract": "call",
+     "expiry": "2027-01-15",
+     "strike": "630",
+     "ref": "open",
+     "lmt_prc": "0.25"
     }
    },
    "nights": {
@@ -664,6 +855,13 @@
     "2026-12-18": {
      "for": "2026-12-21",
      "ids": []
+    },
+    "2026-12-21": {
+     "for": "2026-12-22",
+     "ids": [
+      "brkb-fw-put-2026-12-21",
+      "brkb-fw-call-2026-12-21"
+     ]
     }
    }
   },
@@ -694,6 +892,32 @@
      "strike": "785",
      "ref": "open",
      "lmt_prc": "0.84"
+    },
+    "meta-fw-put-2026-12-21": {
+     "id": "meta-fw-put-2026-12-21",
+     "for": "2026-12-22",
+     "order_type": "lmt",
+     "action": "SHT",
+     "qty": 10,
+     "underlying": 107113386,
+     "contract": "put",
+     "expiry": "2027-01-15",
+     "strike": "610",
+     "ref": "open",
+     "lmt_prc": "1.75"
+    },
+    "meta-fw-call-2026-12-21": {
+     "id": "meta-fw-call-2026-12-21",
+     "for": "2026-12-22",
+     "order_type": "lmt",
+     "action": "SHT",
+     "qty": 16,
+     "underlying": 107113386,
+     "contract": "call",
+     "expiry": "2027-01-15",
+     "strike": "860",
+     "ref": "open",
+     "lmt_prc": "0.71"
     }
    },
    "nights": {
@@ -775,6 +999,13 @@
     "2026-12-18": {
      "for": "2026-12-21",
      "ids": []
+    },
+    "2026-12-21": {
+     "for": "2026-12-22",
+     "ids": [
+      "meta-fw-put-2026-12-21",
+      "meta-fw-call-2026-12-21"
+     ]
     }
    }
   },
@@ -805,6 +1036,32 @@
      "strike": "330",
      "ref": "open",
      "lmt_prc": "0.18"
+    },
+    "jnj-fw-put-2026-12-21": {
+     "id": "jnj-fw-put-2026-12-21",
+     "for": "2026-12-22",
+     "order_type": "lmt",
+     "action": "SHT",
+     "qty": 26,
+     "underlying": 8719,
+     "contract": "put",
+     "expiry": "2027-01-15",
+     "strike": "230",
+     "ref": "open",
+     "lmt_prc": "0.44"
+    },
+    "jnj-fw-call-2026-12-21": {
+     "id": "jnj-fw-call-2026-12-21",
+     "for": "2026-12-22",
+     "order_type": "lmt",
+     "action": "SHT",
+     "qty": 67,
+     "underlying": 8719,
+     "contract": "call",
+     "expiry": "2027-01-15",
+     "strike": "290",
+     "ref": "open",
+     "lmt_prc": "0.1"
     }
    },
    "nights": {
@@ -886,6 +1143,13 @@
     "2026-12-18": {
      "for": "2026-12-21",
      "ids": []
+    },
+    "2026-12-21": {
+     "for": "2026-12-22",
+     "ids": [
+      "jnj-fw-put-2026-12-21",
+      "jnj-fw-call-2026-12-21"
+     ]
     }
    }
   },
@@ -916,6 +1180,32 @@
      "strike": "375",
      "ref": "open",
      "lmt_prc": "0.19"
+    },
+    "jpm-fw-put-2026-12-21": {
+     "id": "jpm-fw-put-2026-12-21",
+     "for": "2026-12-22",
+     "order_type": "lmt",
+     "action": "SHT",
+     "qty": 25,
+     "underlying": 1520593,
+     "contract": "put",
+     "expiry": "2027-01-15",
+     "strike": "265",
+     "ref": "open",
+     "lmt_prc": "0.56"
+    },
+    "jpm-fw-call-2026-12-21": {
+     "id": "jpm-fw-call-2026-12-21",
+     "for": "2026-12-22",
+     "order_type": "lmt",
+     "action": "SHT",
+     "qty": 42,
+     "underlying": 1520593,
+     "contract": "call",
+     "expiry": "2027-01-15",
+     "strike": "350",
+     "ref": "open",
+     "lmt_prc": "0.2"
     }
    },
    "nights": {
@@ -997,6 +1287,13 @@
     "2026-12-18": {
      "for": "2026-12-21",
      "ids": []
+    },
+    "2026-12-21": {
+     "for": "2026-12-22",
+     "ids": [
+      "jpm-fw-put-2026-12-21",
+      "jpm-fw-call-2026-12-21"
+     ]
     }
    }
   },
@@ -1027,6 +1324,32 @@
      "strike": "470",
      "ref": "open",
      "lmt_prc": "0.35"
+    },
+    "v-fw-put-2026-12-21": {
+     "id": "v-fw-put-2026-12-21",
+     "for": "2026-12-22",
+     "order_type": "lmt",
+     "action": "SHT",
+     "qty": 18,
+     "underlying": 49462172,
+     "contract": "put",
+     "expiry": "2027-01-15",
+     "strike": "385",
+     "ref": "open",
+     "lmt_prc": "0.65"
+    },
+    "v-fw-call-2026-12-21": {
+     "id": "v-fw-call-2026-12-21",
+     "for": "2026-12-22",
+     "order_type": "lmt",
+     "action": "SHT",
+     "qty": 20,
+     "underlying": 49462172,
+     "contract": "call",
+     "expiry": "2027-01-15",
+     "strike": "470",
+     "ref": "open",
+     "lmt_prc": "0.32"
     }
    },
    "nights": {
@@ -1108,6 +1431,13 @@
     "2026-12-18": {
      "for": "2026-12-21",
      "ids": []
+    },
+    "2026-12-21": {
+     "for": "2026-12-22",
+     "ids": [
+      "v-fw-put-2026-12-21",
+      "v-fw-call-2026-12-21"
+     ]
     }
    }
   },
@@ -1138,6 +1468,32 @@
      "strike": "200",
      "ref": "open",
      "lmt_prc": "0.18"
+    },
+    "xom-fw-put-2026-12-21": {
+     "id": "xom-fw-put-2026-12-21",
+     "for": "2026-12-22",
+     "order_type": "lmt",
+     "action": "SHT",
+     "qty": 38,
+     "underlying": 895178251,
+     "contract": "put",
+     "expiry": "2027-01-15",
+     "strike": "140",
+     "ref": "open",
+     "lmt_prc": "0.34"
+    },
+    "xom-fw-call-2026-12-21": {
+     "id": "xom-fw-call-2026-12-21",
+     "for": "2026-12-22",
+     "order_type": "lmt",
+     "action": "SHT",
+     "qty": 64,
+     "underlying": 895178251,
+     "contract": "call",
+     "expiry": "2027-01-15",
+     "strike": "180",
+     "ref": "open",
+     "lmt_prc": "0.16"
     }
    },
    "nights": {
@@ -1219,6 +1575,13 @@
     "2026-12-18": {
      "for": "2026-12-21",
      "ids": []
+    },
+    "2026-12-21": {
+     "for": "2026-12-22",
+     "ids": [
+      "xom-fw-put-2026-12-21",
+      "xom-fw-call-2026-12-21"
+     ]
     }
    }
   },
@@ -1249,6 +1612,32 @@
      "strike": "155",
      "ref": "open",
      "lmt_prc": "0.16"
+    },
+    "wmt-fw-put-2026-12-21": {
+     "id": "wmt-fw-put-2026-12-21",
+     "for": "2026-12-22",
+     "order_type": "lmt",
+     "action": "SHT",
+     "qty": 53,
+     "underlying": 13824,
+     "contract": "put",
+     "expiry": "2027-01-15",
+     "strike": "110",
+     "ref": "open",
+     "lmt_prc": "0.21"
+    },
+    "wmt-fw-call-2026-12-21": {
+     "id": "wmt-fw-call-2026-12-21",
+     "for": "2026-12-22",
+     "order_type": "lmt",
+     "action": "SHT",
+     "qty": 155,
+     "underlying": 13824,
+     "contract": "call",
+     "expiry": "2027-01-15",
+     "strike": "145",
+     "ref": "open",
+     "lmt_prc": "0.06"
     }
    },
    "nights": {
@@ -1330,6 +1719,13 @@
     "2026-12-18": {
      "for": "2026-12-21",
      "ids": []
+    },
+    "2026-12-21": {
+     "for": "2026-12-22",
+     "ids": [
+      "wmt-fw-put-2026-12-21",
+      "wmt-fw-call-2026-12-21"
+     ]
     }
    }
   },
@@ -1360,6 +1756,32 @@
      "strike": "34",
      "ref": "open",
      "lmt_prc": "0.03"
+    },
+    "pfe-fw-put-2026-12-21": {
+     "id": "pfe-fw-put-2026-12-21",
+     "for": "2026-12-22",
+     "order_type": "lmt",
+     "action": "SHT",
+     "qty": 263,
+     "underlying": 11031,
+     "contract": "put",
+     "expiry": "2027-01-15",
+     "strike": "20",
+     "ref": "open",
+     "lmt_prc": "0.12"
+    },
+    "pfe-fw-call-2026-12-21": {
+     "id": "pfe-fw-call-2026-12-21",
+     "for": "2026-12-22",
+     "order_type": "lmt",
+     "action": "SHT",
+     "qty": 452,
+     "underlying": 11031,
+     "contract": "call",
+     "expiry": "2027-01-15",
+     "strike": "30",
+     "ref": "open",
+     "lmt_prc": "0.02"
     }
    },
    "nights": {
@@ -1441,6 +1863,13 @@
     "2026-12-18": {
      "for": "2026-12-21",
      "ids": []
+    },
+    "2026-12-21": {
+     "for": "2026-12-22",
+     "ids": [
+      "pfe-fw-put-2026-12-21",
+      "pfe-fw-call-2026-12-21"
+     ]
     }
    }
   },
@@ -1471,6 +1900,32 @@
      "strike": "470",
      "ref": "open",
      "lmt_prc": "0.48"
+    },
+    "unh-fw-put-2026-12-21": {
+     "id": "unh-fw-put-2026-12-21",
+     "for": "2026-12-22",
+     "order_type": "lmt",
+     "action": "SHT",
+     "qty": 20,
+     "underlying": 13272,
+     "contract": "put",
+     "expiry": "2027-01-15",
+     "strike": "300",
+     "ref": "open",
+     "lmt_prc": "0.83"
+    },
+    "unh-fw-call-2026-12-21": {
+     "id": "unh-fw-call-2026-12-21",
+     "for": "2026-12-22",
+     "order_type": "lmt",
+     "action": "SHT",
+     "qty": 31,
+     "underlying": 13272,
+     "contract": "call",
+     "expiry": "2027-01-15",
+     "strike": "410",
+     "ref": "open",
+     "lmt_prc": "0.35"
     }
    },
    "nights": {
@@ -1552,6 +2007,13 @@
     "2026-12-18": {
      "for": "2026-12-21",
      "ids": []
+    },
+    "2026-12-21": {
+     "for": "2026-12-22",
+     "ids": [
+      "unh-fw-put-2026-12-21",
+      "unh-fw-call-2026-12-21"
+     ]
     }
    }
   },
@@ -1582,6 +2044,32 @@
      "strike": "57.5",
      "ref": "open",
      "lmt_prc": "0.05"
+    },
+    "bac-fw-put-2026-12-21": {
+     "id": "bac-fw-put-2026-12-21",
+     "for": "2026-12-22",
+     "order_type": "lmt",
+     "action": "SHT",
+     "qty": 146,
+     "underlying": 10098,
+     "contract": "put",
+     "expiry": "2027-01-15",
+     "strike": "41",
+     "ref": "open",
+     "lmt_prc": "0.1"
+    },
+    "bac-fw-call-2026-12-21": {
+     "id": "bac-fw-call-2026-12-21",
+     "for": "2026-12-22",
+     "order_type": "lmt",
+     "action": "SHT",
+     "qty": 274,
+     "underlying": 10098,
+     "contract": "call",
+     "expiry": "2027-01-15",
+     "strike": "55",
+     "ref": "open",
+     "lmt_prc": "0.03"
     }
    },
    "nights": {
@@ -1663,6 +2151,13 @@
     "2026-12-18": {
      "for": "2026-12-21",
      "ids": []
+    },
+    "2026-12-21": {
+     "for": "2026-12-22",
+     "ids": [
+      "bac-fw-put-2026-12-21",
+      "bac-fw-call-2026-12-21"
+     ]
     }
    }
   },
@@ -1690,6 +2185,32 @@
      "underlying": 4901,
      "contract": "call",
      "expiry": "2026-12-18",
+     "strike": "55",
+     "ref": "open",
+     "lmt_prc": "0.03"
+    },
+    "vz-fw-put-2026-12-21": {
+     "id": "vz-fw-put-2026-12-21",
+     "for": "2026-12-22",
+     "order_type": "lmt",
+     "action": "SHT",
+     "qty": 144,
+     "underlying": 4901,
+     "contract": "put",
+     "expiry": "2027-01-15",
+     "strike": "43",
+     "ref": "open",
+     "lmt_prc": "0.11"
+    },
+    "vz-fw-call-2026-12-21": {
+     "id": "vz-fw-call-2026-12-21",
+     "for": "2026-12-22",
+     "order_type": "lmt",
+     "action": "SHT",
+     "qty": 214,
+     "underlying": 4901,
+     "contract": "call",
+     "expiry": "2027-01-15",
      "strike": "55",
      "ref": "open",
      "lmt_prc": "0.03"
@@ -1774,6 +2295,13 @@
     "2026-12-18": {
      "for": "2026-12-21",
      "ids": []
+    },
+    "2026-12-21": {
+     "for": "2026-12-22",
+     "ids": [
+      "vz-fw-put-2026-12-21",
+      "vz-fw-call-2026-12-21"
+     ]
     }
    }
   },
@@ -1802,6 +2330,32 @@
      "contract": "call",
      "expiry": "2026-12-18",
      "strike": "195",
+     "ref": "open",
+     "lmt_prc": "0.12"
+    },
+    "pg-fw-put-2026-12-21": {
+     "id": "pg-fw-put-2026-12-21",
+     "for": "2026-12-22",
+     "order_type": "lmt",
+     "action": "SHT",
+     "qty": 36,
+     "underlying": 11054,
+     "contract": "put",
+     "expiry": "2027-01-15",
+     "strike": "160",
+     "ref": "open",
+     "lmt_prc": "0.26"
+    },
+    "pg-fw-call-2026-12-21": {
+     "id": "pg-fw-call-2026-12-21",
+     "for": "2026-12-22",
+     "order_type": "lmt",
+     "action": "SHT",
+     "qty": 55,
+     "underlying": 11054,
+     "contract": "call",
+     "expiry": "2027-01-15",
+     "strike": "190",
      "ref": "open",
      "lmt_prc": "0.12"
     }
@@ -1885,6 +2439,13 @@
     "2026-12-18": {
      "for": "2026-12-21",
      "ids": []
+    },
+    "2026-12-21": {
+     "for": "2026-12-22",
+     "ids": [
+      "pg-fw-put-2026-12-21",
+      "pg-fw-call-2026-12-21"
+     ]
     }
    }
   },
@@ -1915,6 +2476,32 @@
      "strike": "100",
      "ref": "open",
      "lmt_prc": "0.06"
+    },
+    "wfc-fw-put-2026-12-21": {
+     "id": "wfc-fw-put-2026-12-21",
+     "for": "2026-12-22",
+     "order_type": "lmt",
+     "action": "SHT",
+     "qty": 94,
+     "underlying": 10375,
+     "contract": "put",
+     "expiry": "2027-01-15",
+     "strike": "65",
+     "ref": "open",
+     "lmt_prc": "0.21"
+    },
+    "wfc-fw-call-2026-12-21": {
+     "id": "wfc-fw-call-2026-12-21",
+     "for": "2026-12-22",
+     "order_type": "lmt",
+     "action": "SHT",
+     "qty": 114,
+     "underlying": 10375,
+     "contract": "call",
+     "expiry": "2027-01-15",
+     "strike": "90",
+     "ref": "open",
+     "lmt_prc": "0.1"
     }
    },
    "nights": {
@@ -1996,6 +2583,13 @@
     "2026-12-18": {
      "for": "2026-12-21",
      "ids": []
+    },
+    "2026-12-21": {
+     "for": "2026-12-22",
+     "ids": [
+      "wfc-fw-put-2026-12-21",
+      "wfc-fw-call-2026-12-21"
+     ]
     }
    }
   },
@@ -2026,6 +2620,32 @@
      "strike": "85",
      "ref": "open",
      "lmt_prc": "0.13"
+    },
+    "intc-fw-put-2026-12-21": {
+     "id": "intc-fw-put-2026-12-21",
+     "for": "2026-12-22",
+     "order_type": "lmt",
+     "action": "SHT",
+     "qty": 118,
+     "underlying": 270639,
+     "contract": "put",
+     "expiry": "2027-01-15",
+     "strike": "45",
+     "ref": "open",
+     "lmt_prc": "0.27"
+    },
+    "intc-fw-call-2026-12-21": {
+     "id": "intc-fw-call-2026-12-21",
+     "for": "2026-12-22",
+     "order_type": "lmt",
+     "action": "SHT",
+     "qty": 159,
+     "underlying": 270639,
+     "contract": "call",
+     "expiry": "2027-01-15",
+     "strike": "82.5",
+     "ref": "open",
+     "lmt_prc": "0.15"
     }
    },
    "nights": {
@@ -2107,6 +2727,13 @@
     "2026-12-18": {
      "for": "2026-12-21",
      "ids": []
+    },
+    "2026-12-21": {
+     "for": "2026-12-22",
+     "ids": [
+      "intc-fw-put-2026-12-21",
+      "intc-fw-call-2026-12-21"
+     ]
     }
    }
   },
@@ -2137,6 +2764,32 @@
      "strike": "250",
      "ref": "open",
      "lmt_prc": "0.23"
+    },
+    "cvx-fw-put-2026-12-21": {
+     "id": "cvx-fw-put-2026-12-21",
+     "for": "2026-12-22",
+     "order_type": "lmt",
+     "action": "SHT",
+     "qty": 42,
+     "underlying": 5684,
+     "contract": "put",
+     "expiry": "2027-01-15",
+     "strike": "180",
+     "ref": "open",
+     "lmt_prc": "0.27"
+    },
+    "cvx-fw-call-2026-12-21": {
+     "id": "cvx-fw-call-2026-12-21",
+     "for": "2026-12-22",
+     "order_type": "lmt",
+     "action": "SHT",
+     "qty": 37,
+     "underlying": 5684,
+     "contract": "call",
+     "expiry": "2027-01-15",
+     "strike": "230",
+     "ref": "open",
+     "lmt_prc": "0.28"
     }
    },
    "nights": {
@@ -2218,6 +2871,13 @@
     "2026-12-18": {
      "for": "2026-12-21",
      "ids": []
+    },
+    "2026-12-21": {
+     "for": "2026-12-22",
+     "ids": [
+      "cvx-fw-put-2026-12-21",
+      "cvx-fw-call-2026-12-21"
+     ]
     }
    }
   },
@@ -2246,6 +2906,32 @@
      "contract": "call",
      "expiry": "2026-12-18",
      "strike": "27",
+     "ref": "open",
+     "lmt_prc": "0.02"
+    },
+    "t-fw-put-2026-12-21": {
+     "id": "t-fw-put-2026-12-21",
+     "for": "2026-12-22",
+     "order_type": "lmt",
+     "action": "SHT",
+     "qty": 243,
+     "underlying": 37018770,
+     "contract": "put",
+     "expiry": "2027-01-15",
+     "strike": "21",
+     "ref": "open",
+     "lmt_prc": "0.06"
+    },
+    "t-fw-call-2026-12-21": {
+     "id": "t-fw-call-2026-12-21",
+     "for": "2026-12-22",
+     "order_type": "lmt",
+     "action": "SHT",
+     "qty": 384,
+     "underlying": 37018770,
+     "contract": "call",
+     "expiry": "2027-01-15",
+     "strike": "26",
      "ref": "open",
      "lmt_prc": "0.02"
     }
@@ -2329,6 +3015,13 @@
     "2026-12-18": {
      "for": "2026-12-21",
      "ids": []
+    },
+    "2026-12-21": {
+     "for": "2026-12-22",
+     "ids": [
+      "t-fw-put-2026-12-21",
+      "t-fw-call-2026-12-21"
+     ]
     }
    }
   },
@@ -2346,6 +3039,32 @@
      "strike": "87.5",
      "ref": "open",
      "lmt_prc": "0.19"
+    },
+    "ko-fw-put-2026-12-21": {
+     "id": "ko-fw-put-2026-12-21",
+     "for": "2026-12-22",
+     "order_type": "lmt",
+     "action": "SHT",
+     "qty": 74,
+     "underlying": 8894,
+     "contract": "put",
+     "expiry": "2027-01-15",
+     "strike": "85",
+     "ref": "open",
+     "lmt_prc": "0.12"
+    },
+    "ko-fw-call-2026-12-21": {
+     "id": "ko-fw-call-2026-12-21",
+     "for": "2026-12-22",
+     "order_type": "lmt",
+     "action": "SHT",
+     "qty": 183,
+     "underlying": 8894,
+     "contract": "call",
+     "expiry": "2027-01-15",
+     "strike": "105",
+     "ref": "open",
+     "lmt_prc": "0.03"
     }
    },
    "nights": {
@@ -2426,6 +3145,13 @@
     "2026-12-18": {
      "for": "2026-12-21",
      "ids": []
+    },
+    "2026-12-21": {
+     "for": "2026-12-22",
+     "ids": [
+      "ko-fw-put-2026-12-21",
+      "ko-fw-call-2026-12-21"
+     ]
     }
    }
   },
@@ -2456,6 +3182,32 @@
      "strike": "170",
      "ref": "open",
      "lmt_prc": "0.12"
+    },
+    "mrk-fw-put-2026-12-21": {
+     "id": "mrk-fw-put-2026-12-21",
+     "for": "2026-12-22",
+     "order_type": "lmt",
+     "action": "SHT",
+     "qty": 46,
+     "underlying": 70101545,
+     "contract": "put",
+     "expiry": "2027-01-15",
+     "strike": "120",
+     "ref": "open",
+     "lmt_prc": "0.33"
+    },
+    "mrk-fw-call-2026-12-21": {
+     "id": "mrk-fw-call-2026-12-21",
+     "for": "2026-12-22",
+     "order_type": "lmt",
+     "action": "SHT",
+     "qty": 80,
+     "underlying": 70101545,
+     "contract": "call",
+     "expiry": "2027-01-15",
+     "strike": "160",
+     "ref": "open",
+     "lmt_prc": "0.14"
     }
    },
    "nights": {
@@ -2537,6 +3289,13 @@
     "2026-12-18": {
      "for": "2026-12-21",
      "ids": []
+    },
+    "2026-12-21": {
+     "for": "2026-12-22",
+     "ids": [
+      "mrk-fw-put-2026-12-21",
+      "mrk-fw-call-2026-12-21"
+     ]
     }
    }
   },
@@ -2567,6 +3326,32 @@
      "strike": "740",
      "ref": "open",
      "lmt_prc": "0.4"
+    },
+    "ma-fw-put-2026-12-21": {
+     "id": "ma-fw-put-2026-12-21",
+     "for": "2026-12-22",
+     "order_type": "lmt",
+     "action": "SHT",
+     "qty": 12,
+     "underlying": 38685693,
+     "contract": "put",
+     "expiry": "2027-01-15",
+     "strike": "590",
+     "ref": "open",
+     "lmt_prc": "0.95"
+    },
+    "ma-fw-call-2026-12-21": {
+     "id": "ma-fw-call-2026-12-21",
+     "for": "2026-12-22",
+     "order_type": "lmt",
+     "action": "SHT",
+     "qty": 17,
+     "underlying": 38685693,
+     "contract": "call",
+     "expiry": "2027-01-15",
+     "strike": "725",
+     "ref": "open",
+     "lmt_prc": "0.38"
     }
    },
    "nights": {
@@ -2648,6 +3433,13 @@
     "2026-12-18": {
      "for": "2026-12-21",
      "ids": []
+    },
+    "2026-12-21": {
+     "for": "2026-12-22",
+     "ids": [
+      "ma-fw-put-2026-12-21",
+      "ma-fw-call-2026-12-21"
+     ]
     }
    }
   },
@@ -2678,6 +3470,32 @@
      "strike": "120",
      "ref": "open",
      "lmt_prc": "0.08"
+    },
+    "csco-fw-put-2026-12-21": {
+     "id": "csco-fw-put-2026-12-21",
+     "for": "2026-12-22",
+     "order_type": "lmt",
+     "action": "SHT",
+     "qty": 49,
+     "underlying": 268084,
+     "contract": "put",
+     "expiry": "2027-01-15",
+     "strike": "110",
+     "ref": "open",
+     "lmt_prc": "0.43"
+    },
+    "csco-fw-call-2026-12-21": {
+     "id": "csco-fw-call-2026-12-21",
+     "for": "2026-12-22",
+     "order_type": "lmt",
+     "action": "SHT",
+     "qty": 59,
+     "underlying": 268084,
+     "contract": "call",
+     "expiry": "2027-01-15",
+     "strike": "155",
+     "ref": "open",
+     "lmt_prc": "0.23"
     }
    },
    "nights": {
@@ -2759,6 +3577,13 @@
     "2026-12-18": {
      "for": "2026-12-21",
      "ids": []
+    },
+    "2026-12-21": {
+     "for": "2026-12-22",
+     "ids": [
+      "csco-fw-put-2026-12-21",
+      "csco-fw-call-2026-12-21"
+     ]
     }
    }
   },
@@ -2789,6 +3614,32 @@
      "strike": "390",
      "ref": "open",
      "lmt_prc": "0.3"
+    },
+    "hd-fw-put-2026-12-21": {
+     "id": "hd-fw-put-2026-12-21",
+     "for": "2026-12-22",
+     "order_type": "lmt",
+     "action": "SHT",
+     "qty": 24,
+     "underlying": 7930,
+     "contract": "put",
+     "expiry": "2027-01-15",
+     "strike": "290",
+     "ref": "open",
+     "lmt_prc": "0.5"
+    },
+    "hd-fw-call-2026-12-21": {
+     "id": "hd-fw-call-2026-12-21",
+     "for": "2026-12-22",
+     "order_type": "lmt",
+     "action": "SHT",
+     "qty": 34,
+     "underlying": 7930,
+     "contract": "call",
+     "expiry": "2027-01-15",
+     "strike": "375",
+     "ref": "open",
+     "lmt_prc": "0.27"
     }
    },
    "nights": {
@@ -2870,6 +3721,13 @@
     "2026-12-18": {
      "for": "2026-12-21",
      "ids": []
+    },
+    "2026-12-21": {
+     "for": "2026-12-22",
+     "ids": [
+      "hd-fw-put-2026-12-21",
+      "hd-fw-call-2026-12-21"
+     ]
     }
    }
   },
@@ -2900,6 +3758,32 @@
      "strike": "200",
      "ref": "open",
      "lmt_prc": "0.19"
+    },
+    "ba-fw-put-2026-12-21": {
+     "id": "ba-fw-put-2026-12-21",
+     "for": "2026-12-22",
+     "order_type": "lmt",
+     "action": "SHT",
+     "qty": 44,
+     "underlying": 4762,
+     "contract": "put",
+     "expiry": "2027-01-15",
+     "strike": "140",
+     "ref": "open",
+     "lmt_prc": "0.34"
+    },
+    "ba-fw-call-2026-12-21": {
+     "id": "ba-fw-call-2026-12-21",
+     "for": "2026-12-22",
+     "order_type": "lmt",
+     "action": "SHT",
+     "qty": 81,
+     "underlying": 4762,
+     "contract": "call",
+     "expiry": "2027-01-15",
+     "strike": "190",
+     "ref": "open",
+     "lmt_prc": "0.12"
     }
    },
    "nights": {
@@ -2981,6 +3865,13 @@
     "2026-12-18": {
      "for": "2026-12-21",
      "ids": []
+    },
+    "2026-12-21": {
+     "for": "2026-12-22",
+     "ids": [
+      "ba-fw-put-2026-12-21",
+      "ba-fw-call-2026-12-21"
+     ]
     }
    }
   },
@@ -3011,6 +3902,32 @@
      "strike": "135",
      "ref": "open",
      "lmt_prc": "0.08"
+    },
+    "dis-fw-put-2026-12-21": {
+     "id": "dis-fw-put-2026-12-21",
+     "for": "2026-12-22",
+     "order_type": "lmt",
+     "action": "SHT",
+     "qty": 65,
+     "underlying": 6459,
+     "contract": "put",
+     "expiry": "2027-01-15",
+     "strike": "115",
+     "ref": "open",
+     "lmt_prc": "0.18"
+    },
+    "dis-fw-call-2026-12-21": {
+     "id": "dis-fw-call-2026-12-21",
+     "for": "2026-12-22",
+     "order_type": "lmt",
+     "action": "SHT",
+     "qty": 64,
+     "underlying": 6459,
+     "contract": "call",
+     "expiry": "2027-01-15",
+     "strike": "145",
+     "ref": "open",
+     "lmt_prc": "0.13"
     }
    },
    "nights": {
@@ -3092,6 +4009,13 @@
     "2026-12-18": {
      "for": "2026-12-21",
      "ids": []
+    },
+    "2026-12-21": {
+     "for": "2026-12-22",
+     "ids": [
+      "dis-fw-put-2026-12-21",
+      "dis-fw-call-2026-12-21"
+     ]
     }
    }
   },
@@ -3122,6 +4046,32 @@
      "strike": "180",
      "ref": "open",
      "lmt_prc": "0.26"
+    },
+    "orcl-fw-put-2026-12-21": {
+     "id": "orcl-fw-put-2026-12-21",
+     "for": "2026-12-22",
+     "order_type": "lmt",
+     "action": "SHT",
+     "qty": 60,
+     "underlying": 272800,
+     "contract": "put",
+     "expiry": "2027-01-15",
+     "strike": "95",
+     "ref": "open",
+     "lmt_prc": "0.43"
+    },
+    "orcl-fw-call-2026-12-21": {
+     "id": "orcl-fw-call-2026-12-21",
+     "for": "2026-12-22",
+     "order_type": "lmt",
+     "action": "SHT",
+     "qty": 89,
+     "underlying": 272800,
+     "contract": "call",
+     "expiry": "2027-01-15",
+     "strike": "160",
+     "ref": "open",
+     "lmt_prc": "0.21"
     }
    },
    "nights": {
@@ -3203,6 +4153,13 @@
     "2026-12-18": {
      "for": "2026-12-21",
      "ids": []
+    },
+    "2026-12-21": {
+     "for": "2026-12-22",
+     "ids": [
+      "orcl-fw-put-2026-12-21",
+      "orcl-fw-call-2026-12-21"
+     ]
     }
    }
   },
@@ -3233,6 +4190,32 @@
      "strike": "165",
      "ref": "open",
      "lmt_prc": "0.1"
+    },
+    "pep-fw-put-2026-12-21": {
+     "id": "pep-fw-put-2026-12-21",
+     "for": "2026-12-22",
+     "order_type": "lmt",
+     "action": "SHT",
+     "qty": 46,
+     "underlying": 11017,
+     "contract": "put",
+     "expiry": "2027-01-15",
+     "strike": "125",
+     "ref": "open",
+     "lmt_prc": "0.23"
+    },
+    "pep-fw-call-2026-12-21": {
+     "id": "pep-fw-call-2026-12-21",
+     "for": "2026-12-22",
+     "order_type": "lmt",
+     "action": "SHT",
+     "qty": 78,
+     "underlying": 11017,
+     "contract": "call",
+     "expiry": "2027-01-15",
+     "strike": "155",
+     "ref": "open",
+     "lmt_prc": "0.11"
     }
    },
    "nights": {
@@ -3314,6 +4297,13 @@
     "2026-12-18": {
      "for": "2026-12-21",
      "ids": []
+    },
+    "2026-12-21": {
+     "for": "2026-12-22",
+     "ids": [
+      "pep-fw-put-2026-12-21",
+      "pep-fw-call-2026-12-21"
+     ]
     }
    }
   },
@@ -3331,6 +4321,19 @@
      "strike": "21",
      "ref": "open",
      "lmt_prc": "0.08"
+    },
+    "cmcsa-fw-put-2026-12-21": {
+     "id": "cmcsa-fw-put-2026-12-21",
+     "for": "2026-12-22",
+     "order_type": "lmt",
+     "action": "SHT",
+     "qty": 191,
+     "underlying": 267748,
+     "contract": "put",
+     "expiry": "2027-01-15",
+     "strike": "22.5",
+     "ref": "open",
+     "lmt_prc": "0.12"
     }
    },
    "nights": {
@@ -3411,6 +4414,12 @@
     "2026-12-18": {
      "for": "2026-12-21",
      "ids": []
+    },
+    "2026-12-21": {
+     "for": "2026-12-22",
+     "ids": [
+      "cmcsa-fw-put-2026-12-21"
+     ]
     }
    }
   }
